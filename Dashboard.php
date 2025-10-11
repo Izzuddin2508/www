@@ -1066,39 +1066,6 @@ if (mysqli_num_rows($result) > 0) {
                     </div>
 
                     <?php if ($total_submissions > 0): ?>
-                    <!-- Submission Journey Line Chart -->
-                    <!-- <div class="card"> -->
-                        <!-- <div class="card-header">
-                            <h3>📈 Submission Journey Timeline</h3>
-                            <p style="margin: 0; color: #666; font-size: 14px;">Visual representation of your thesis submission progress over time</p>
-                        </div> -->
-                        <!-- <div class="card-body"> -->
-                            <!-- <div style="position: relative; height: 400px; margin-bottom: 20px;">
-                                <canvas id="journeyChart"></canvas>
-                            </div> -->
-                            
-                            <!-- Chart Legend -->
-                            <!-- <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 15px; padding: 15px; background: #f8f9fa; border-radius: 8px;">
-                                <div style="display: flex; align-items: center; gap: 8px;">
-                                    <div style="width: 15px; height: 15px; background: #dc3545; border-radius: 50%;"></div>
-                                    <span style="font-size: 12px;">❌ Failed</span>
-                                </div>
-                                <div style="display: flex; align-items: center; gap: 8px;">
-                                    <div style="width: 15px; height: 15px; background: #17a2b8; border-radius: 50%;"></div>
-                                    <span style="font-size: 12px;">📝 Revision Required</span>
-                                </div>
-                                <div style="display: flex; align-items: center; gap: 8px;">
-                                    <div style="width: 15px; height: 15px; background: #ffc107; border-radius: 50%;"></div>
-                                    <span style="font-size: 12px;">⏳ Pending Review</span>
-                                </div>
-                                <div style="display: flex; align-items: center; gap: 8px;">
-                                    <div style="width: 15px; height: 15px; background: #28a745; border-radius: 50%;"></div>
-                                    <span style="font-size: 12px;">✅ Approved</span>
-                                </div>
-                            </div>
-                        </div>
-                    </div> -->
-
                     <!-- Current Status -->
                     <?php if ($latest_submission): ?>
                     <div class="card" style="border-left: 4px solid <?php 
