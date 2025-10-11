@@ -15,6 +15,53 @@ $user_role = $_SESSION['user_role'];
 $user_data = array();
 $is_student = false;
 $is_supervisor = false;
+$submission_message = '';
+
+// Handle thesis submission
+if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['submit_thesis'])) {
+    $title = $_POST['thesis_title'];
+    $file = $_FILES['thesis_file'];
+    
+    // Validate file
+    $allowed_types = ['pdf', 'doc', 'docx'];
+    $file_extension = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+    
+    if (!in_array($file_extension, $allowed_types)) {
+        $submission_message = '<div style="color: red;">Only PDF, DOC, and DOCX files are allowed!</div>';
+    } elseif ($file['size'] > 10 * 1024 * 1024) { // 10MB limit
+        $submission_message = '<div style="color: red;">File size must be less than 10MB!</div>';
+    } else {
+        // Create uploads directory if it doesn't exist
+        $upload_dir = 'uploads/thesis/';
+        if (!file_exists($upload_dir)) {
+            mkdir($upload_dir, 0777, true);
+        }
+        
+        // Generate unique filename
+        $filename = $user_id . '_' . time() . '.' . $file_extension;
+        $file_path = $upload_dir . $filename;
+        
+        if (move_uploaded_file($file['tmp_name'], $file_path)) {
+            // Get supervisor number for this student
+            $supervisor_query = "SELECT supervisor_number FROM student WHERE user_id = '$user_id'";
+            $supervisor_result = mysqli_query($conn, $supervisor_query);
+            $supervisor_data = mysqli_fetch_assoc($supervisor_result);
+            $supervisor_number = $supervisor_data['supervisor_number'] ?? null;
+            
+            // Insert submission record into thesis table
+            $insert_query = "INSERT INTO thesis (thesis_title, thesis_path, `student _number`, supervisor_number, thesis_remark) 
+                           VALUES ('$title', '$file_path', '$user_id', " . ($supervisor_number ? "'$supervisor_number'" : 'NULL') . ", '')";
+            
+            if (mysqli_query($conn, $insert_query)) {
+                $submission_message = '<div style="color: green;">Thesis submitted successfully!</div>';
+            } else {
+                $submission_message = '<div style="color: red;">Error submitting thesis: ' . mysqli_error($conn) . '</div>';
+            }
+        } else {
+            $submission_message = '<div style="color: red;">Error uploading file!</div>';
+        }
+    }
+}
 
 // Fetch user data based on role
 if ($user_role == 'student') {
@@ -231,6 +278,82 @@ if (mysqli_num_rows($result) > 0) {
 
         <?php if ($is_student): ?>
             <p>As a student, you can submit your thesis, track your progress, and access the database.</p>
+            
+            <!-- Thesis Submission Section -->
+            <div style="background-color: #f8f9fa; padding: 20px; border-radius: 8px; margin: 20px 0; border-left: 4px solid #007bff;">
+                <h2 style="color: #007bff; margin-top: 0;">📄 Thesis Submission</h2>
+                
+                <?php echo $submission_message; ?>
+                
+                <form method="POST" action="" enctype="multipart/form-data" style="margin-top: 15px;">
+                    <div style="margin-bottom: 15px;">
+                        <label for="thesis_title" style="display: block; margin-bottom: 5px; font-weight: bold;">Thesis Title:</label>
+                        <input type="text" id="thesis_title" name="thesis_title" required 
+                               style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box;"
+                               placeholder="Enter your thesis title">
+                    </div>
+                    
+                    <div style="margin-bottom: 15px;">
+                        <label for="thesis_file" style="display: block; margin-bottom: 5px; font-weight: bold;">Thesis File:</label>
+                        <input type="file" id="thesis_file" name="thesis_file" required 
+                               accept=".pdf,.doc,.docx"
+                               style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box;">
+                        <small style="color: #666;">Accepted formats: PDF, DOC, DOCX (Max size: 10MB)</small>
+                    </div>
+                    
+                    <button type="submit" name="submit_thesis" 
+                            style="background-color: #007bff; color: white; padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer;">
+                        📤 Submit Thesis
+                    </button>
+                </form>
+            </div>
+            
+            <!-- Submission History -->
+            <?php
+            $submissions_query = "SELECT * FROM thesis WHERE `student _number` = '$user_id' ORDER BY thesis_id DESC";
+            $submissions_result = mysqli_query($conn, $submissions_query);
+            if (mysqli_num_rows($submissions_result) > 0):
+            ?>
+            <div style="background-color: #f8f9fa; padding: 20px; border-radius: 8px; margin: 20px 0; border-left: 4px solid #28a745;">
+                <h3 style="color: #28a745; margin-top: 0;">📋 Submission History</h3>
+                <div style="overflow-x: auto;">
+                    <table style="width: 100%; border-collapse: collapse; margin-top: 10px;">
+                        <thead>
+                            <tr style="background-color: #e9ecef;">
+                                <th style="padding: 10px; border: 1px solid #dee2e6; text-align: left;">Title</th>
+                                <th style="padding: 10px; border: 1px solid #dee2e6; text-align: left;">Submitted</th>
+                                <th style="padding: 10px; border: 1px solid #dee2e6; text-align: left;">File</th>
+                                <th style="padding: 10px; border: 1px solid #dee2e6; text-align: left;">Status</th>
+                                <th style="padding: 10px; border: 1px solid #dee2e6; text-align: left;">Remark</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php while ($submission = mysqli_fetch_assoc($submissions_result)): ?>
+                            <tr>
+                                <td style="padding: 10px; border: 1px solid #dee2e6;"><?php echo htmlspecialchars($submission['thesis_title']); ?></td>
+                                <td style="padding: 10px; border: 1px solid #dee2e6;"><?php echo 'Submitted (ID: ' . $submission['thesis_id'] . ')'; ?></td>
+                                <td style="padding: 10px; border: 1px solid #dee2e6;">
+                                    <a href="<?php echo htmlspecialchars($submission['thesis_path']); ?>" target="_blank" 
+                                       style="color: #007bff; text-decoration: none; padding: 4px 8px; border: 1px solid #007bff; border-radius: 4px; background-color: #f8f9fa;">
+                                        📄 Download
+                                    </a>
+                                </td>
+                                <td style="padding: 10px; border: 1px solid #dee2e6;">
+                                    <span style="padding: 4px 8px; border-radius: 4px; background-color: #ffc107; color: #000;">
+                                        Pending Review
+                                    </span>
+                                </td>
+                                <td style="padding: 10px; border: 1px solid #dee2e6;">
+                                    <?php echo !empty($submission['thesis_remark']) ? htmlspecialchars($submission['thesis_remark']) : 'No remarks yet'; ?>
+                                </td>
+                            </tr>
+                            <?php endwhile; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <?php endif; ?>
+            
         <?php else: ?>
             <p>As a supervisor, you can review student submissions, manage your students, and generate reports.</p>
         <?php endif; ?>
