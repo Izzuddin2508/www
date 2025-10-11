@@ -47,10 +47,15 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['submit_thesis'])) {
             $supervisor_result = mysqli_query($conn, $supervisor_query);
             $supervisor_data = mysqli_fetch_assoc($supervisor_result);
             $supervisor_number = $supervisor_data['supervisor_number'] ?? null;
+            // Get student_number for the current user
+            $student_number_query = "SELECT student_number FROM student WHERE user_id = '$user_id'";
+            $student_number_result = mysqli_query($conn, $student_number_query);
+            $student_data = mysqli_fetch_assoc($student_number_result);
+            $student_number = $student_data['student_number'];
             
             // Insert submission record into thesis table
-            $insert_query = "INSERT INTO thesis (thesis_title, thesis_path, `student _number`, supervisor_number, thesis_remark) 
-                           VALUES ('$title', '$file_path', '$user_id', " . ($supervisor_number ? "'$supervisor_number'" : 'NULL') . ", '')";
+            $insert_query = "INSERT INTO thesis (thesis_title, thesis_path, student_number, supervisor_number, thesis_remark) 
+                           VALUES ('$title', '$file_path', '$student_number', " . ($supervisor_number ? "'$supervisor_number'" : 'NULL') . ", '')";
             
             if (mysqli_query($conn, $insert_query)) {
                 $submission_message = '<div style="color: green;">Thesis submitted successfully!</div>';
@@ -183,6 +188,41 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['add_student']) && !$is
             } else {
                 $student_message = '<div style="color: red; padding: 10px; background: #f8d7da; border: 1px solid #f5c6cb; border-radius: 5px; margin-bottom: 15px;">Error assigning student: ' . mysqli_error($conn) . '</div>';
             }
+        }
+    }
+}
+
+// Initialize review message
+$review_message = '';
+
+// Handle thesis review submission (for supervisors only)
+if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['submit_review']) && !$is_student) {
+    $thesis_id = $_POST['thesis_id'];
+    $review_status = $_POST['review_status'];
+    $reviewer_remarks = trim($_POST['reviewer_remarks']);
+    
+    // Validate review status
+    $valid_statuses = ['approved', 'failed', 'revision_required'];
+    if (!in_array($review_status, $valid_statuses)) {
+        $review_message = '<div style="color: red; padding: 10px; background: #f8d7da; border: 1px solid #f5c6cb; border-radius: 5px; margin-bottom: 15px;">Invalid review status!</div>';
+    } else {
+        // Update thesis with review
+        $review_query = "UPDATE thesis SET 
+                        review_status = '$review_status', 
+                        reviewer_remarks = '$reviewer_remarks', 
+                        review_date = NOW() 
+                        WHERE thesis_id = '$thesis_id'";
+        
+        if (mysqli_query($conn, $review_query)) {
+            $status_text = '';
+            switch($review_status) {
+                case 'approved': $status_text = 'Approved'; break;
+                case 'failed': $status_text = 'Failed'; break;
+                case 'revision_required': $status_text = 'Revision Required'; break;
+            }
+            $review_message = '<div style="color: green; padding: 10px; background: #d4edda; border: 1px solid #c3e6cb; border-radius: 5px; margin-bottom: 15px;">Thesis review submitted successfully! Status: ' . $status_text . '</div>';
+        } else {
+            $review_message = '<div style="color: red; padding: 10px; background: #f8d7da; border: 1px solid #f5c6cb; border-radius: 5px; margin-bottom: 15px;">Error submitting review: ' . mysqli_error($conn) . '</div>';
         }
     }
 }
@@ -724,7 +764,7 @@ if (mysqli_num_rows($result) > 0) {
 
                     <!-- Submission History -->
                     <?php
-                    $submissions_query = "SELECT * FROM thesis WHERE `student _number` = '$user_id' ORDER BY thesis_id DESC";
+                    $submissions_query = "SELECT * FROM thesis WHERE student_number = (SELECT student_number FROM student WHERE user_id = '$user_id') ORDER BY thesis_id DESC";
                     $submissions_result = mysqli_query($conn, $submissions_query);
                     if (mysqli_num_rows($submissions_result) > 0):
                     ?>
@@ -960,37 +1000,248 @@ if (mysqli_num_rows($result) > 0) {
                 <!-- Supervisor Sections -->
                 <!-- Review Section -->
                 <div id="review-section" class="content-section">
+                    <?php echo $review_message; ?>
+                    
+                    <!-- Pending Reviews -->
                     <div class="card">
                         <div class="card-header">
-                            <h3>📝 Review Submissions</h3>
+                            <h3>📝 Pending Thesis Reviews</h3>
                         </div>
                         <div class="card-body">
-                            <div class="dummy-content">
-                                <h3>Thesis Review</h3>
-                                <p>Review and provide feedback on student thesis submissions.</p>
+                            <?php
+                            // Get current supervisor's supervisor_number first
+                            $supervisor_query = "SELECT supervisor_number FROM supervisor WHERE user_id = '$user_id'";
+                            $supervisor_result = mysqli_query($conn, $supervisor_query);
+                            
+                            if (mysqli_num_rows($supervisor_result) > 0) {
+                                $supervisor_data = mysqli_fetch_assoc($supervisor_result);
+                                $supervisor_number = $supervisor_data['supervisor_number'];
                                 
-                                <div class="coming-soon">
-                                    <h4>📋 Review Dashboard</h4>
-                                    <p>Review pending submissions, provide feedback, and approve or request revisions.</p>
+                                // Fetch pending thesis submissions for review
+                                // Updated to use correct column name (student_number without space)
+                                $pending_query = "SELECT t.thesis_id, t.thesis_title, t.thesis_path, 
+                                                        COALESCE(t.submission_date, 'Not Available') as submission_date,
+                                                        COALESCE(t.review_status, 'pending') as review_status,
+                                                        s.student_name, s.student_faculty, s.student_program,
+                                                        s.user_id as student_user_id, u.user_email
+                                                 FROM thesis t
+                                                 JOIN student s ON t.student_number = s.student_number
+                                                 JOIN user u ON s.user_id = u.user_id
+                                                 WHERE t.supervisor_number = '$supervisor_number'
+                                                   AND (t.review_status IS NULL OR t.review_status = 'pending')
+                                                 ORDER BY t.thesis_id DESC";
+                                $pending_result = mysqli_query($conn, $pending_query);
+                            } else {
+                                $pending_result = false;
+                            }
+                            
+                            if ($pending_result && mysqli_num_rows($pending_result) > 0): ?>
+                                <?php while ($thesis = mysqli_fetch_assoc($pending_result)): ?>
+                                    <div class="thesis-review-item" style="border: 1px solid #dee2e6; border-radius: 8px; padding: 20px; margin-bottom: 20px; background: #f8f9fa;">
+                                        <div class="row">
+                                            <div class="col-md-8">
+                                                <h4 style="color: #007bff; margin-bottom: 10px;">
+                                                    📄 <?php echo htmlspecialchars($thesis['thesis_title']); ?>
+                                                </h4>
+                                                
+                                                <div class="student-info" style="background: white; padding: 15px; border-radius: 5px; margin-bottom: 15px;">
+                                                    <h5 style="color: #495057; margin-bottom: 10px;">👨‍🎓 Student Information</h5>
+                                                    <p><strong>Name:</strong> <?php echo htmlspecialchars($thesis['student_name']); ?></p>
+                                                    <p><strong>User ID:</strong> <?php echo htmlspecialchars($thesis['student_user_id']); ?></p>
+                                                    <p><strong>Email:</strong> <?php echo htmlspecialchars($thesis['user_email']); ?></p>
+                                                    <p><strong>Faculty:</strong> <?php echo htmlspecialchars($thesis['student_faculty']); ?></p>
+                                                    <p><strong>Program:</strong> <?php echo htmlspecialchars($thesis['student_program']); ?></p>
+                                                </div>
+                                                
+                                                <div class="submission-info">
+                                                    <p><strong>📅 Submitted:</strong> <?php echo htmlspecialchars($thesis['submission_date']); ?></p>
+                                                    <p><strong>📁 File:</strong> 
+                                                        <a href="<?php echo htmlspecialchars($thesis['thesis_path']); ?>" 
+                                                           target="_blank" style="color: #007bff; text-decoration: none;">
+                                                            📖 View Thesis Document
+                                                        </a>
+                                                    </p>
+                                                    <p><strong>� Status:</strong> 
+                                                        <span class="badge status-pending">Pending Review</span>
+                                                    </p>
+                                                </div>
+                                            </div>
+                                            
+                                            <div class="col-md-4">
+                                                <div class="review-form" style="background: white; padding: 15px; border-radius: 5px;">
+                                                    <h5 style="color: #495057; margin-bottom: 15px;">✍️ Submit Review</h5>
+                                                    
+                                                    <form method="POST" action="">
+                                                        <input type="hidden" name="thesis_id" value="<?php echo $thesis['thesis_id']; ?>">
+                                                        
+                                                        <div class="form-group" style="margin-bottom: 15px;">
+                                                            <label for="review_status_<?php echo $thesis['thesis_id']; ?>">Decision:</label>
+                                                            <select name="review_status" id="review_status_<?php echo $thesis['thesis_id']; ?>" 
+                                                                    class="form-control" required>
+                                                                <option value="">-- Select Decision --</option>
+                                                                <option value="approved">✅ Approved</option>
+                                                                <option value="revision_required">📝 Revision Required</option>
+                                                                <option value="failed">❌ Failed</option>
+                                                            </select>
+                                                        </div>
+                                                        
+                                                        <div class="form-group" style="margin-bottom: 15px;">
+                                                            <label for="reviewer_remarks_<?php echo $thesis['thesis_id']; ?>">Comments & Feedback:</label>
+                                                            <textarea name="reviewer_remarks" 
+                                                                    id="reviewer_remarks_<?php echo $thesis['thesis_id']; ?>" 
+                                                                    class="form-control" rows="4" 
+                                                                    placeholder="Provide detailed feedback to the student..."
+                                                                    required></textarea>
+                                                        </div>
+                                                        
+                                                        <button type="submit" name="submit_review" class="btn btn-primary" style="width: 100%;">
+                                                            📋 Submit Review
+                                                        </button>
+                                                    </form>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                <?php endwhile; ?>
+                            <?php else: ?>
+                                <div style="text-align: center; padding: 40px; color: #6c757d;">
+                                    <h4>📭 No Pending Reviews</h4>
+                                    <p>There are no thesis submissions waiting for your review at the moment.</p>
+                                    <p>New submissions from your students will appear here.</p>
                                 </div>
+                            <?php endif; ?>
+                        </div>
+                    </div>
 
-                                <div class="feature-grid">
-                                    <div class="feature-item">
-                                        <h4>Pending Reviews</h4>
-                                        <p>Submissions awaiting review</p>
+                    <!-- Completed Reviews -->
+                    <div class="card">
+                        <div class="card-header">
+                            <h3>✅ Completed Reviews</h3>
+                        </div>
+                        <div class="card-body">
+                            <?php
+                            if ($supervisor_result && mysqli_num_rows($supervisor_result) > 0) {
+                                // Fetch completed reviews
+                                $completed_query = "SELECT t.thesis_id, t.thesis_title, t.thesis_path, 
+                                                          t.submission_date, t.review_status, t.review_date, t.reviewer_remarks,
+                                                          s.student_name, s.user_id as student_user_id
+                                                   FROM thesis t
+                                                   JOIN student s ON t.student_number = s.student_number
+                                                   WHERE t.supervisor_number = '$supervisor_number'
+                                                     AND t.review_status IN ('approved', 'failed', 'revision_required')
+                                                   ORDER BY t.review_date DESC
+                                                   LIMIT 10";
+                                $completed_result = mysqli_query($conn, $completed_query);
+                                
+                                if ($completed_result && mysqli_num_rows($completed_result) > 0): ?>
+                                    <div class="table-responsive">
+                                        <table class="table">
+                                            <thead>
+                                                <tr>
+                                                    <th>Student</th>
+                                                    <th>Thesis Title</th>
+                                                    <th>Review Date</th>
+                                                    <th>Decision</th>
+                                                    <th>Comments</th>
+                                                    <th>File</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                <?php while ($review = mysqli_fetch_assoc($completed_result)): ?>
+                                                    <tr>
+                                                        <td>
+                                                            <strong><?php echo htmlspecialchars($review['student_name']); ?></strong><br>
+                                                            <small><?php echo htmlspecialchars($review['student_user_id']); ?></small>
+                                                        </td>
+                                                        <td><?php echo htmlspecialchars($review['thesis_title']); ?></td>
+                                                        <td><?php echo htmlspecialchars($review['review_date'] ?? 'N/A'); ?></td>
+                                                        <td>
+                                                            <?php
+                                                            $status_class = '';
+                                                            $status_text = '';
+                                                            switch($review['review_status']) {
+                                                                case 'approved':
+                                                                    $status_class = 'status-approved';
+                                                                    $status_text = '✅ Approved';
+                                                                    break;
+                                                                case 'failed':
+                                                                    $status_class = 'status-rejected';
+                                                                    $status_text = '❌ Failed';
+                                                                    break;
+                                                                case 'revision_required':
+                                                                    $status_class = 'status-pending';
+                                                                    $status_text = '📝 Revision Required';
+                                                                    break;
+                                                            }
+                                                            ?>
+                                                            <span class="badge <?php echo $status_class; ?>"><?php echo $status_text; ?></span>
+                                                        </td>
+                                                        <td style="max-width: 200px;">
+                                                            <small><?php echo htmlspecialchars(substr($review['reviewer_remarks'] ?? '', 0, 100)) . (strlen($review['reviewer_remarks'] ?? '') > 100 ? '...' : ''); ?></small>
+                                                        </td>
+                                                        <td>
+                                                            <a href="<?php echo htmlspecialchars($review['thesis_path']); ?>" 
+                                                               target="_blank" style="color: #007bff;">📄 View</a>
+                                                        </td>
+                                                    </tr>
+                                                <?php endwhile; ?>
+                                            </tbody>
+                                        </table>
                                     </div>
-                                    <div class="feature-item">
-                                        <h4>Feedback System</h4>
-                                        <p>Structured feedback forms</p>
+                                <?php else: ?>
+                                    <div style="text-align: center; padding: 40px; color: #6c757d;">
+                                        <h4>📝 No Completed Reviews</h4>
+                                        <p>You haven't completed any thesis reviews yet.</p>
+                                        <p>Completed reviews will be shown here for reference.</p>
                                     </div>
-                                    <div class="feature-item">
-                                        <h4>Approval Process</h4>
-                                        <p>Approve or request changes</p>
-                                    </div>
+                                <?php endif;
+                            } else {
+                                echo '<p style="text-align: center; color: #6c757d;">Unable to load review data.</p>';
+                            } ?>
+                        </div>
+                    </div>
+
+                    <!-- Review Statistics -->
+                    <?php if ($supervisor_result && mysqli_num_rows($supervisor_result) > 0): ?>
+                    <div class="card">
+                        <div class="card-header">
+                            <h3>📊 Review Statistics</h3>
+                        </div>
+                        <div class="card-body">
+                            <?php
+                            // Get review statistics
+                            $stats_query = "SELECT 
+                                           COUNT(*) as total_submissions,
+                                           SUM(CASE WHEN review_status IS NULL OR review_status = 'pending' THEN 1 ELSE 0 END) as pending_reviews,
+                                           SUM(CASE WHEN review_status = 'approved' THEN 1 ELSE 0 END) as approved,
+                                           SUM(CASE WHEN review_status = 'failed' THEN 1 ELSE 0 END) as failed,
+                                           SUM(CASE WHEN review_status = 'revision_required' THEN 1 ELSE 0 END) as revision_required
+                                           FROM thesis WHERE supervisor_number = '$supervisor_number'";
+                            $stats_result = mysqli_query($conn, $stats_query);
+                            $stats = mysqli_fetch_assoc($stats_result);
+                            ?>
+                            
+                            <div class="feature-grid">
+                                <div class="feature-item">
+                                    <h4>Total Submissions</h4>
+                                    <p style="color: #007bff; font-weight: bold; font-size: 24px;"><?php echo $stats['total_submissions']; ?></p>
+                                </div>
+                                <div class="feature-item">
+                                    <h4>Pending Reviews</h4>
+                                    <p style="color: #ffc107; font-weight: bold; font-size: 24px;"><?php echo $stats['pending_reviews']; ?></p>
+                                </div>
+                                <div class="feature-item">
+                                    <h4>Approved</h4>
+                                    <p style="color: #28a745; font-weight: bold; font-size: 24px;"><?php echo $stats['approved']; ?></p>
+                                </div>
+                                <div class="feature-item">
+                                    <h4>Need Revision</h4>
+                                    <p style="color: #17a2b8; font-weight: bold; font-size: 24px;"><?php echo $stats['revision_required']; ?></p>
                                 </div>
                             </div>
                         </div>
                     </div>
+                    <?php endif; ?>
                 </div>
 
                 <!-- Students Section -->
@@ -1061,7 +1312,7 @@ if (mysqli_num_rows($result) > 0) {
                                         <tbody>
                                             <?php while ($student = mysqli_fetch_assoc($students_result)): 
                                                 // Count thesis submissions for this student
-                                                $submission_count_query = "SELECT COUNT(*) as count FROM thesis WHERE `student _number` = '{$student['user_id']}'";
+                                                $submission_count_query = "SELECT COUNT(*) as count FROM thesis WHERE student_number = '{$student['student_number']}'";
                                                 $submission_count_result = mysqli_query($conn, $submission_count_query);
                                                 $submission_count = mysqli_fetch_assoc($submission_count_result)['count'];
                                             ?>
@@ -1115,7 +1366,7 @@ if (mysqli_num_rows($result) > 0) {
                                 
                                 while ($student = mysqli_fetch_assoc($students_result)): 
                                     $total_students++;
-                                    $submission_count_query = "SELECT COUNT(*) as count FROM thesis WHERE `student _number` = '{$student['user_id']}'";
+                                    $submission_count_query = "SELECT COUNT(*) as count FROM thesis WHERE student_number = '{$student['student_number']}'";
                                     $submission_count_result = mysqli_query($conn, $submission_count_query);
                                     $submission_count = mysqli_fetch_assoc($submission_count_result)['count'];
                                     $total_submissions += $submission_count;
