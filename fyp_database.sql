@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: localhost:3306
--- Generation Time: Oct 11, 2025 at 12:41 PM
+-- Generation Time: Oct 11, 2025 at 01:17 PM
 -- Server version: 8.4.3
 -- PHP Version: 8.3.26
 
@@ -41,8 +41,7 @@ CREATE TABLE `student` (
 --
 
 INSERT INTO `student` (`student_number`, `user_id`, `student_name`, `student_faculty`, `student_program`, `supervisor_number`) VALUES
-(1, '01', 'Ali', 'Ali', 'Ali', 1),
-(4, '123456', 'norman samsudin', 'fsktm', 'cs', NULL);
+(5, '22222', 'norman', 'cscsc', 'cs', NULL);
 
 -- --------------------------------------------------------
 
@@ -104,9 +103,9 @@ CREATE TABLE `user` (
 INSERT INTO `user` (`user_number`, `user_id`, `user_email`, `user_password`, `user_role`, `is_logged_in`, `ic_number`) VALUES
 (1, 'S1001', 'supervisor1@usim.edu.my', '827ccb0eea8a706c4c34a16891f84e7b', 'supervisor', 1, NULL),
 (2, 'S1002', 'supervisor2@usim.edu.my', 'ab56b4d92b40713acc5af89985d4b786', 'supervisor', 0, NULL),
-(3, '01', '01@.com', '123', 'student', 0, NULL),
-(4, '123456', 'norman@gmail.com', '123456', 'student', 0, NULL),
-(5, '111111', NULL, NULL, 'student', 0, NULL);
+(7, '22222', 'norman@gmail.com', 'abc123', 'student', 1, 123456789123),
+(8, '333333', NULL, NULL, 'student', 0, 123456789234),
+(9, '3333333', NULL, NULL, 'supervisor', 0, 123456789456);
 
 --
 -- Indexes for dumped tables
@@ -141,7 +140,7 @@ ALTER TABLE `thesis`
 ALTER TABLE `user`
   ADD PRIMARY KEY (`user_number`),
   ADD UNIQUE KEY `user_id` (`user_id`),
-  ADD UNIQUE KEY `user_email` (`user_email`),
+  ADD UNIQUE KEY `user_email_unique` (`user_email`) USING BTREE,
   ADD KEY `idx_ic_number` (`ic_number`);
 
 --
@@ -152,7 +151,7 @@ ALTER TABLE `user`
 -- AUTO_INCREMENT for table `student`
 --
 ALTER TABLE `student`
-  MODIFY `student_number` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=5;
+  MODIFY `student_number` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=6;
 
 --
 -- AUTO_INCREMENT for table `supervisor`
@@ -170,7 +169,7 @@ ALTER TABLE `thesis`
 -- AUTO_INCREMENT for table `user`
 --
 ALTER TABLE `user`
-  MODIFY `user_number` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=6;
+  MODIFY `user_number` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=10;
 
 --
 -- Constraints for dumped tables
