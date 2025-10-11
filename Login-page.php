@@ -27,19 +27,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $_SESSION['user_id'] = $row['user_id'];
             $_SESSION['user_role'] = $row['user_role'];
 
-            // Redirect based on user role
-            if ($row['user_role'] == 'supervisor') {
-                header("Location: Supervisor-dashboard.php");
-                exit();
-            } elseif ($row['user_role'] == 'student') {
-                header("Location: Student-dashboard.php");
-                exit();
-            } elseif ($row['user_role'] == 'admin') {
-                header("Location: Admin-dashboard.php");
-                exit();
-            } else {
-                echo "<script>alert('❌ Invalid role.');</script>";
-            }
+            // Redirect to unified dashboard
+            header("Location: Dashboard.php");
+            exit();
         }
     } else {
         echo "<script>alert('❌ Invalid ID/Email or Password.');</script>";
