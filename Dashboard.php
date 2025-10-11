@@ -982,37 +982,442 @@ if (mysqli_num_rows($result) > 0) {
 
                 <!-- Track Section -->
                 <div id="track-section" class="content-section">
-                    <div class="card">
+                    <?php
+                    // Get submission history for current student
+                    $track_query = "SELECT 
+                                      t.thesis_id,
+                                      t.thesis_title,
+                                      t.thesis_path,
+                                      t.submission_date,
+                                      t.review_status,
+                                      t.review_date,
+                                      t.reviewer_remarks,
+                                      t.thesis_remark,
+                                      st.student_name,
+                                      st.student_number,
+                                      sp.supervisor_name
+                                    FROM thesis t
+                                    LEFT JOIN student st ON t.student_number = st.student_number
+                                    LEFT JOIN supervisor sp ON t.supervisor_number = sp.supervisor_number
+                                    WHERE st.user_id = '$user_id'
+                                    ORDER BY t.submission_date ASC";
+                    
+                    $track_result = mysqli_query($conn, $track_query);
+                    $submissions = [];
+                    $timeline_data = [];
+                    $status_counts = ['pending' => 0, 'approved' => 0, 'failed' => 0, 'revision_required' => 0];
+                    
+                    while ($row = mysqli_fetch_assoc($track_result)) {
+                        $submissions[] = $row;
+                        $status_counts[$row['review_status']]++;
+                        
+                        // Create timeline data for chart
+                        $submission_date = strtotime($row['submission_date']);
+                        $review_date = $row['review_date'] ? strtotime($row['review_date']) : null;
+                        
+                        // Status values for line graph (0=pending, 1=revision, 2=failed, 3=approved)
+                        $status_value = match($row['review_status']) {
+                            'pending' => 0,
+                            'revision_required' => 1,
+                            'failed' => 2,
+                            'approved' => 3,
+                            default => 0
+                        };
+                        
+                        $timeline_data[] = [
+                            'x' => date('Y-m-d', $submission_date),
+                            'y' => $status_value,
+                            'title' => $row['thesis_title'],
+                            'status' => $row['review_status'],
+                            'id' => $row['thesis_id']
+                        ];
+                    }
+                    
+                    $total_submissions = count($submissions);
+                    $latest_submission = $total_submissions > 0 ? $submissions[$total_submissions - 1] : null;
+                    ?>
+
+                    <!-- Progress Overview Cards -->
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 20px;">
+                        <div class="card" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white;">
+                            <div class="card-body" style="text-align: center; padding: 20px;">
+                                <h3 style="margin: 0; font-size: 2em;"><?php echo $total_submissions; ?></h3>
+                                <p style="margin: 5px 0 0 0;">📄 Total Submissions</p>
+                            </div>
+                        </div>
+                        <div class="card" style="background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); color: white;">
+                            <div class="card-body" style="text-align: center; padding: 20px;">
+                                <h3 style="margin: 0; font-size: 2em;"><?php echo $status_counts['approved']; ?></h3>
+                                <p style="margin: 5px 0 0 0;">✅ Approved</p>
+                            </div>
+                        </div>
+                        <div class="card" style="background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%); color: white;">
+                            <div class="card-body" style="text-align: center; padding: 20px;">
+                                <h3 style="margin: 0; font-size: 2em;"><?php echo $status_counts['revision_required']; ?></h3>
+                                <p style="margin: 5px 0 0 0;">📝 Revisions</p>
+                            </div>
+                        </div>
+                        <div class="card" style="background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%); color: white;">
+                            <div class="card-body" style="text-align: center; padding: 20px;">
+                                <h3 style="margin: 0; font-size: 2em;"><?php echo $status_counts['pending']; ?></h3>
+                                <p style="margin: 5px 0 0 0;">⏳ Pending</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <?php if ($total_submissions > 0): ?>
+                    <!-- Submission Journey Line Chart -->
+                    <!-- <div class="card"> -->
+                        <!-- <div class="card-header">
+                            <h3>📈 Submission Journey Timeline</h3>
+                            <p style="margin: 0; color: #666; font-size: 14px;">Visual representation of your thesis submission progress over time</p>
+                        </div> -->
+                        <!-- <div class="card-body"> -->
+                            <!-- <div style="position: relative; height: 400px; margin-bottom: 20px;">
+                                <canvas id="journeyChart"></canvas>
+                            </div> -->
+                            
+                            <!-- Chart Legend -->
+                            <!-- <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 15px; padding: 15px; background: #f8f9fa; border-radius: 8px;">
+                                <div style="display: flex; align-items: center; gap: 8px;">
+                                    <div style="width: 15px; height: 15px; background: #dc3545; border-radius: 50%;"></div>
+                                    <span style="font-size: 12px;">❌ Failed</span>
+                                </div>
+                                <div style="display: flex; align-items: center; gap: 8px;">
+                                    <div style="width: 15px; height: 15px; background: #17a2b8; border-radius: 50%;"></div>
+                                    <span style="font-size: 12px;">📝 Revision Required</span>
+                                </div>
+                                <div style="display: flex; align-items: center; gap: 8px;">
+                                    <div style="width: 15px; height: 15px; background: #ffc107; border-radius: 50%;"></div>
+                                    <span style="font-size: 12px;">⏳ Pending Review</span>
+                                </div>
+                                <div style="display: flex; align-items: center; gap: 8px;">
+                                    <div style="width: 15px; height: 15px; background: #28a745; border-radius: 50%;"></div>
+                                    <span style="font-size: 12px;">✅ Approved</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div> -->
+
+                    <!-- Current Status -->
+                    <?php if ($latest_submission): ?>
+                    <div class="card" style="border-left: 4px solid <?php 
+                        echo match($latest_submission['review_status']) {
+                            'approved' => '#28a745',
+                            'failed' => '#dc3545', 
+                            'revision_required' => '#17a2b8',
+                            'pending' => '#ffc107',
+                            default => '#6c757d'
+                        };
+                    ?>;">
                         <div class="card-header">
-                            <h3>📊 Track Progress</h3>
+                            <h3>📋 Current Status</h3>
                         </div>
                         <div class="card-body">
-                            <div class="dummy-content">
-                                <h3>Progress Tracking</h3>
-                                <p>Monitor your thesis submission progress and feedback.</p>
-                                
-                                <div class="coming-soon">
-                                    <h4>🚧 Coming Soon</h4>
-                                    <p>This feature is under development. You'll be able to track your submission status, view feedback, and monitor progress milestones.</p>
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+                                <div>
+                                    <h4 style="color: #2c3e50; margin-bottom: 15px;">Latest Submission</h4>
+                                    <p><strong>📄 Title:</strong> <?php echo htmlspecialchars($latest_submission['thesis_title']); ?></p>
+                                    <p><strong>📅 Submitted:</strong> <?php echo date('F j, Y \a\t g:i A', strtotime($latest_submission['submission_date'])); ?></p>
+                                    <p><strong>📊 Status:</strong> 
+                                        <?php
+                                        switch($latest_submission['review_status']) {
+                                            case 'pending':
+                                                echo '<span class="status-badge status-pending">⏳ Pending Review</span>';
+                                                break;
+                                            case 'approved':
+                                                echo '<span class="status-badge status-approved">✅ Approved</span>';
+                                                break;
+                                            case 'failed':
+                                                echo '<span class="status-badge status-failed">❌ Failed</span>';
+                                                break;
+                                            case 'revision_required':
+                                                echo '<span class="status-badge status-revision">📝 Revision Required</span>';
+                                                break;
+                                        }
+                                        ?>
+                                    </p>
+                                    <?php if ($latest_submission['review_date']): ?>
+                                    <p><strong>📝 Reviewed:</strong> <?php echo date('F j, Y \a\t g:i A', strtotime($latest_submission['review_date'])); ?></p>
+                                    <?php endif; ?>
                                 </div>
-
-                                <div class="feature-grid">
-                                    <div class="feature-item">
-                                        <h4>Submission Status</h4>
-                                        <p>Real-time status updates</p>
-                                    </div>
-                                    <div class="feature-item">
-                                        <h4>Progress Timeline</h4>
-                                        <p>Visual progress tracking</p>
-                                    </div>
-                                    <div class="feature-item">
-                                        <h4>Feedback History</h4>
-                                        <p>Complete feedback records</p>
-                                    </div>
+                                <div>
+                                    <h4 style="color: #2c3e50; margin-bottom: 15px;">Feedback & Comments</h4>
+                                    <?php if (!empty($latest_submission['reviewer_remarks'])): ?>
+                                        <div style="background: #f8f9fa; padding: 15px; border-radius: 8px; border-left: 4px solid #007bff;">
+                                            <h5 style="color: #007bff; margin-top: 0;">👨‍🏫 Supervisor Feedback:</h5>
+                                            <p style="margin-bottom: 0;"><?php echo nl2br(htmlspecialchars($latest_submission['reviewer_remarks'])); ?></p>
+                                        </div>
+                                    <?php elseif (!empty($latest_submission['thesis_remark'])): ?>
+                                        <div style="background: #f8f9fa; padding: 15px; border-radius: 8px;">
+                                            <p><strong>📝 Notes:</strong> <?php echo htmlspecialchars($latest_submission['thesis_remark']); ?></p>
+                                        </div>
+                                    <?php else: ?>
+                                        <div style="background: #fff3cd; padding: 15px; border-radius: 8px; color: #856404;">
+                                            <p style="margin: 0;">⏳ No feedback available yet. Please wait for supervisor review.</p>
+                                        </div>
+                                    <?php endif; ?>
                                 </div>
                             </div>
                         </div>
                     </div>
+                    <?php endif; ?>
+
+                    <!-- Detailed History Timeline -->
+                    <div class="card">
+                        <div class="card-header">
+                            <h3>📚 Complete Submission History</h3>
+                        </div>
+                        <div class="card-body">
+                            <div class="timeline">
+                                <?php foreach (array_reverse($submissions) as $index => $submission): ?>
+                                <div class="timeline-item">
+                                    <div class="timeline-marker <?php 
+                                        echo match($submission['review_status']) {
+                                            'approved' => 'timeline-success',
+                                            'failed' => 'timeline-danger', 
+                                            'revision_required' => 'timeline-info',
+                                            'pending' => 'timeline-warning',
+                                            default => 'timeline-secondary'
+                                        };
+                                    ?>"></div>
+                                    <div class="timeline-content">
+                                        <div class="timeline-header">
+                                            <h4><?php echo htmlspecialchars($submission['thesis_title']); ?></h4>
+                                            <small class="text-muted">ID: <?php echo $submission['thesis_id']; ?></small>
+                                        </div>
+                                        <div class="timeline-body">
+                                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                                                <div>
+                                                    <p><strong>📅 Submitted:</strong> <?php echo date('M j, Y \a\t g:i A', strtotime($submission['submission_date'])); ?></p>
+                                                    <?php if ($submission['review_date']): ?>
+                                                    <p><strong>📝 Reviewed:</strong> <?php echo date('M j, Y \a\t g:i A', strtotime($submission['review_date'])); ?></p>
+                                                    <?php endif; ?>
+                                                    <p><strong>📊 Status:</strong> 
+                                                        <?php
+                                                        switch($submission['review_status']) {
+                                                            case 'pending':
+                                                                echo '<span class="status-badge status-pending">⏳ Pending</span>';
+                                                                break;
+                                                            case 'approved':
+                                                                echo '<span class="status-badge status-approved">✅ Approved</span>';
+                                                                break;
+                                                            case 'failed':
+                                                                echo '<span class="status-badge status-failed">❌ Failed</span>';
+                                                                break;
+                                                            case 'revision_required':
+                                                                echo '<span class="status-badge status-revision">📝 Revision Required</span>';
+                                                                break;
+                                                        }
+                                                        ?>
+                                                    </p>
+                                                </div>
+                                                <div>
+                                                    <?php if (!empty($submission['reviewer_remarks'])): ?>
+                                                        <div style="background: #f8f9fa; padding: 10px; border-radius: 5px; font-size: 13px;">
+                                                            <strong>💬 Feedback:</strong><br>
+                                                            <?php echo nl2br(htmlspecialchars($submission['reviewer_remarks'])); ?>
+                                                        </div>
+                                                    <?php elseif (!empty($submission['thesis_remark'])): ?>
+                                                        <div style="background: #f8f9fa; padding: 10px; border-radius: 5px; font-size: 13px;">
+                                                            <strong>📝 Notes:</strong><br>
+                                                            <?php echo htmlspecialchars($submission['thesis_remark']); ?>
+                                                        </div>
+                                                    <?php else: ?>
+                                                        <div style="color: #999; font-style: italic;">No comments available</div>
+                                                    <?php endif; ?>
+                                                </div>
+                                            </div>
+                                            <div style="margin-top: 10px;">
+                                                <a href="<?php echo htmlspecialchars($submission['thesis_path']); ?>" 
+                                                   target="_blank" class="btn" 
+                                                   style="padding: 5px 10px; font-size: 12px; background: #007bff; color: white; text-decoration: none; border-radius: 4px;">
+                                                    📄 View Document
+                                                </a>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Chart.js Script -->
+                    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+                    <script>
+                        const ctx = document.getElementById('journeyChart').getContext('2d');
+                        const timelineData = <?php echo json_encode($timeline_data); ?>;
+                        
+                        const chart = new Chart(ctx, {
+                            type: 'line',
+                            data: {
+                                datasets: [{
+                                    label: 'Submission Journey',
+                                    data: timelineData,
+                                    borderColor: '#007bff',
+                                    backgroundColor: 'rgba(0, 123, 255, 0.1)',
+                                    pointBackgroundColor: timelineData.map(point => {
+                                        switch(point.status) {
+                                            case 'approved': return '#28a745';
+                                            case 'failed': return '#dc3545';
+                                            case 'revision_required': return '#17a2b8';
+                                            case 'pending': return '#ffc107';
+                                            default: return '#6c757d';
+                                        }
+                                    }),
+                                    pointBorderColor: '#fff',
+                                    pointBorderWidth: 2,
+                                    pointRadius: 8,
+                                    pointHoverRadius: 12,
+                                    tension: 0.4,
+                                    fill: true
+                                }]
+                            },
+                            options: {
+                                responsive: true,
+                                maintainAspectRatio: false,
+                                plugins: {
+                                    legend: {
+                                        display: false
+                                    },
+                                    tooltip: {
+                                        callbacks: {
+                                            title: function(context) {
+                                                const point = timelineData[context[0].dataIndex];
+                                                return point.title;
+                                            },
+                                            label: function(context) {
+                                                const point = timelineData[context.dataIndex];
+                                                const statusLabels = {
+                                                    'pending': 'Pending Review',
+                                                    'revision_required': 'Revision Required', 
+                                                    'failed': 'Failed',
+                                                    'approved': 'Approved'
+                                                };
+                                                return `Status: ${statusLabels[point.status]}`;
+                                            },
+                                            afterLabel: function(context) {
+                                                const point = timelineData[context.dataIndex];
+                                                return `Submission ID: ${point.id}`;
+                                            }
+                                        }
+                                    }
+                                },
+                                scales: {
+                                    x: {
+                                        type: 'time',
+                                        time: {
+                                            parser: 'YYYY-MM-DD',
+                                            displayFormats: {
+                                                day: 'MMM DD',
+                                                month: 'MMM YYYY'
+                                            }
+                                        },
+                                        title: {
+                                            display: true,
+                                            text: 'Submission Date'
+                                        }
+                                    },
+                                    y: {
+                                        min: -0.5,
+                                        max: 3.5,
+                                        ticks: {
+                                            stepSize: 1,
+                                            callback: function(value) {
+                                                const labels = {
+                                                    0: 'Pending',
+                                                    1: 'Revision Required',
+                                                    2: 'Failed', 
+                                                    3: 'Approved'
+                                                };
+                                                return labels[value] || '';
+                                            }
+                                        },
+                                        title: {
+                                            display: true,
+                                            text: 'Status'
+                                        }
+                                    }
+                                }
+                            }
+                        });
+                    </script>
+
+                    <!-- Timeline CSS -->
+                    <style>
+                        .timeline {
+                            position: relative;
+                            padding-left: 30px;
+                        }
+                        
+                        .timeline::before {
+                            content: '';
+                            position: absolute;
+                            left: 15px;
+                            top: 0;
+                            bottom: 0;
+                            width: 2px;
+                            background: #e9ecef;
+                        }
+                        
+                        .timeline-item {
+                            position: relative;
+                            margin-bottom: 30px;
+                            padding-left: 25px;
+                        }
+                        
+                        .timeline-marker {
+                            position: absolute;
+                            left: -23px;
+                            top: 8px;
+                            width: 16px;
+                            height: 16px;
+                            border-radius: 50%;
+                            border: 3px solid #fff;
+                            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+                        }
+                        
+                        .timeline-success { background: #28a745; }
+                        .timeline-danger { background: #dc3545; }
+                        .timeline-info { background: #17a2b8; }
+                        .timeline-warning { background: #ffc107; }
+                        .timeline-secondary { background: #6c757d; }
+                        
+                        .timeline-content {
+                            background: #fff;
+                            border: 1px solid #e9ecef;
+                            border-radius: 8px;
+                            padding: 20px;
+                            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+                        }
+                        
+                        .timeline-header {
+                            margin-bottom: 15px;
+                            border-bottom: 1px solid #e9ecef;
+                            padding-bottom: 10px;
+                        }
+                        
+                        .timeline-header h4 {
+                            margin: 0;
+                            color: #2c3e50;
+                            font-size: 16px;
+                        }
+                    </style>
+
+                    <?php else: ?>
+                    <!-- No Submissions State -->
+                    <div class="card">
+                        <div class="card-body" style="text-align: center; padding: 60px;">
+                            <div style="font-size: 4em; margin-bottom: 20px;">📊</div>
+                            <h3 style="color: #666; margin-bottom: 15px;">No Submissions Yet</h3>
+                            <p style="color: #999; margin-bottom: 30px;">Your submission journey will appear here once you submit your first thesis.</p>
+                            <button onclick="showTab('submit-section')" class="btn btn-primary">
+                                📄 Submit Your First Thesis
+                            </button>
+                        </div>
+                    </div>
+                    <?php endif; ?>
                 </div>
 
                 <!-- Database Section -->
