@@ -63,6 +63,130 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['submit_thesis'])) {
     }
 }
 
+// Handle profile update
+$profile_message = '';
+if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['update_profile'])) {
+    if ($user_role == 'student') {
+        $student_name = mysqli_real_escape_string($conn, $_POST['student_name']);
+        $student_faculty = mysqli_real_escape_string($conn, $_POST['student_faculty']);
+        $student_program = mysqli_real_escape_string($conn, $_POST['student_program']);
+        $user_email = mysqli_real_escape_string($conn, $_POST['user_email']);
+        
+        // Update user table
+        $update_user = "UPDATE user SET user_email='$user_email' WHERE user_id='$user_id'";
+        $user_result = mysqli_query($conn, $update_user);
+        
+        // Update student table
+        $update_student = "UPDATE student SET 
+                          student_name='$student_name', 
+                          student_faculty='$student_faculty', 
+                          student_program='$student_program' 
+                          WHERE user_id='$user_id'";
+        $student_result = mysqli_query($conn, $update_student);
+        
+        if ($user_result && $student_result) {
+            $profile_message = '<div style="color: green; padding: 10px; background: #d4edda; border: 1px solid #c3e6cb; border-radius: 5px; margin-bottom: 15px;">Profile updated successfully!</div>';
+        } else {
+            $profile_message = '<div style="color: red; padding: 10px; background: #f8d7da; border: 1px solid #f5c6cb; border-radius: 5px; margin-bottom: 15px;">Error updating profile: ' . mysqli_error($conn) . '</div>';
+        }
+        
+    } elseif ($user_role == 'supervisor') {
+        $supervisor_name = mysqli_real_escape_string($conn, $_POST['supervisor_name']);
+        $supervisor_faculty = mysqli_real_escape_string($conn, $_POST['supervisor_faculty']);
+        $supervisor_department = mysqli_real_escape_string($conn, $_POST['supervisor_department']);
+        $user_email = mysqli_real_escape_string($conn, $_POST['user_email']);
+        
+        // Update user table
+        $update_user = "UPDATE user SET user_email='$user_email' WHERE user_id='$user_id'";
+        $user_result = mysqli_query($conn, $update_user);
+        
+        // Update supervisor table
+        $update_supervisor = "UPDATE supervisor SET 
+                             supervisor_name='$supervisor_name', 
+                             supervisor_faculty='$supervisor_faculty', 
+                             supervisor_department='$supervisor_department' 
+                             WHERE user_id='$user_id'";
+        $supervisor_result = mysqli_query($conn, $update_supervisor);
+        
+        if ($user_result && $supervisor_result) {
+            $profile_message = '<div style="color: green; padding: 10px; background: #d4edda; border: 1px solid #c3e6cb; border-radius: 5px; margin-bottom: 15px;">Profile updated successfully!</div>';
+        } else {
+            $profile_message = '<div style="color: red; padding: 10px; background: #f8d7da; border: 1px solid #f5c6cb; border-radius: 5px; margin-bottom: 15px;">Error updating profile: ' . mysqli_error($conn) . '</div>';
+        }
+    }
+}
+
+// Handle password change
+if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['change_password'])) {
+    $current_password = $_POST['current_password'];
+    $new_password = $_POST['new_password'];
+    $confirm_password = $_POST['confirm_password'];
+    
+    // Verify current password
+    $verify_query = "SELECT user_password FROM user WHERE user_id='$user_id'";
+    $verify_result = mysqli_query($conn, $verify_query);
+    $password_data = mysqli_fetch_assoc($verify_result);
+    
+    if ($password_data['user_password'] !== $current_password) {
+        $profile_message = '<div style="color: red; padding: 10px; background: #f8d7da; border: 1px solid #f5c6cb; border-radius: 5px; margin-bottom: 15px;">Current password is incorrect!</div>';
+    } elseif ($new_password !== $confirm_password) {
+        $profile_message = '<div style="color: red; padding: 10px; background: #f8d7da; border: 1px solid #f5c6cb; border-radius: 5px; margin-bottom: 15px;">New passwords do not match!</div>';
+    } elseif (strlen($new_password) < 6) {
+        $profile_message = '<div style="color: red; padding: 10px; background: #f8d7da; border: 1px solid #f5c6cb; border-radius: 5px; margin-bottom: 15px;">Password must be at least 6 characters long!</div>';
+    } else {
+        $update_password = "UPDATE user SET user_password='$new_password' WHERE user_id='$user_id'";
+        if (mysqli_query($conn, $update_password)) {
+            $profile_message = '<div style="color: green; padding: 10px; background: #d4edda; border: 1px solid #c3e6cb; border-radius: 5px; margin-bottom: 15px;">Password changed successfully!</div>';
+        } else {
+            $profile_message = '<div style="color: red; padding: 10px; background: #f8d7da; border: 1px solid #f5c6cb; border-radius: 5px; margin-bottom: 15px;">Error changing password: ' . mysqli_error($conn) . '</div>';
+        }
+    }
+}
+
+// Initialize student management message
+$student_message = '';
+
+// Handle adding student under supervision (for supervisors only)
+if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['add_student']) && !$is_student) {
+    $student_user_id = trim($_POST['student_user_id']);
+    
+    // First, check if the student_user_id exists in the user table and is a student
+    $check_student_query = "SELECT u.user_id, u.user_role, s.student_name, s.student_faculty, s.student_program, s.student_number
+                           FROM user u 
+                           LEFT JOIN student s ON u.user_id = s.user_id 
+                           WHERE u.user_id = '$student_user_id' AND u.user_role = 'student'";
+    $check_result = mysqli_query($conn, $check_student_query);
+    
+    if (mysqli_num_rows($check_result) == 0) {
+        $student_message = '<div style="color: red; padding: 10px; background: #f8d7da; border: 1px solid #f5c6cb; border-radius: 5px; margin-bottom: 15px;">Student with ID "' . htmlspecialchars($student_user_id) . '" not found or is not a student!</div>';
+    } else {
+        $student_data = mysqli_fetch_assoc($check_result);
+        
+        // Get current supervisor's supervisor_number
+        $supervisor_query = "SELECT supervisor_number FROM supervisor WHERE user_id = '$user_id'";
+        $supervisor_result = mysqli_query($conn, $supervisor_query);
+        $supervisor_data = mysqli_fetch_assoc($supervisor_result);
+        $supervisor_number = $supervisor_data['supervisor_number'];
+        
+        // Check if student is already assigned to this supervisor
+        $check_assignment_query = "SELECT * FROM student WHERE user_id = '$student_user_id' AND supervisor_number = '$supervisor_number'";
+        $assignment_result = mysqli_query($conn, $check_assignment_query);
+        
+        if (mysqli_num_rows($assignment_result) > 0) {
+            $student_message = '<div style="color: orange; padding: 10px; background: #fff3cd; border: 1px solid #ffeaa7; border-radius: 5px; margin-bottom: 15px;">Student "' . htmlspecialchars($student_data['student_name']) . '" is already under your supervision!</div>';
+        } else {
+            // Update the student record to assign this supervisor
+            $assign_query = "UPDATE student SET supervisor_number = '$supervisor_number' WHERE user_id = '$student_user_id'";
+            
+            if (mysqli_query($conn, $assign_query)) {
+                $student_message = '<div style="color: green; padding: 10px; background: #d4edda; border: 1px solid #c3e6cb; border-radius: 5px; margin-bottom: 15px;">Student "' . htmlspecialchars($student_data['student_name']) . '" has been successfully assigned under your supervision!</div>';
+            } else {
+                $student_message = '<div style="color: red; padding: 10px; background: #f8d7da; border: 1px solid #f5c6cb; border-radius: 5px; margin-bottom: 15px;">Error assigning student: ' . mysqli_error($conn) . '</div>';
+            }
+        }
+    }
+}
+
 // Fetch user data based on role
 if ($user_role == 'student') {
     $is_student = true;
@@ -717,33 +841,114 @@ if (mysqli_num_rows($result) > 0) {
 
                 <!-- Profile Section -->
                 <div id="profile-section" class="content-section">
+                    <?php echo $profile_message; ?>
+                    
+                    <!-- Profile Information Card -->
                     <div class="card">
                         <div class="card-header">
-                            <h3>👤 Edit Profile</h3>
+                            <h3>👤 Personal Information</h3>
                         </div>
                         <div class="card-body">
-                            <div class="dummy-content">
-                                <h3>Profile Management</h3>
-                                <p>Update your personal information and account settings.</p>
-                                
-                                <div class="coming-soon">
-                                    <h4>⚙️ Profile Settings</h4>
-                                    <p>Update your contact information, change password, and manage notification preferences.</p>
+                            <form method="POST" action="">
+                                <div class="form-group">
+                                    <label for="student_name">Full Name:</label>
+                                    <input type="text" id="student_name" name="student_name" class="form-control" 
+                                           value="<?php echo htmlspecialchars($user_data['student_name'] ?? ''); ?>" required>
                                 </div>
+                                
+                                <div class="form-group">
+                                    <label for="user_email">Email Address:</label>
+                                    <input type="email" id="user_email" name="user_email" class="form-control" 
+                                           value="<?php echo htmlspecialchars($user_data['user_email'] ?? ''); ?>" required>
+                                </div>
+                                
+                                <div class="form-group">
+                                    <label for="student_faculty">Faculty:</label>
+                                    <input type="text" id="student_faculty" name="student_faculty" class="form-control" 
+                                           value="<?php echo htmlspecialchars($user_data['student_faculty'] ?? ''); ?>" required>
+                                </div>
+                                
+                                <div class="form-group">
+                                    <label for="student_program">Program:</label>
+                                    <input type="text" id="student_program" name="student_program" class="form-control" 
+                                           value="<?php echo htmlspecialchars($user_data['student_program'] ?? ''); ?>" required>
+                                </div>
+                                
+                                <div class="form-group">
+                                    <label>User ID:</label>
+                                    <input type="text" class="form-control" value="<?php echo htmlspecialchars($user_id); ?>" readonly style="background-color: #f8f9fa;">
+                                    <small style="color: #666;">User ID cannot be changed</small>
+                                </div>
+                                
+                                <div class="form-group">
+                                    <label>Supervisor:</label>
+                                    <input type="text" class="form-control" 
+                                           value="<?php echo !empty($user_data['supervisor_name']) ? htmlspecialchars($user_data['supervisor_name']) : 'Not Assigned'; ?>" 
+                                           readonly style="background-color: #f8f9fa;">
+                                    <small style="color: #666;">Supervisor assignment is managed by admin</small>
+                                </div>
+                                
+                                <button type="submit" name="update_profile" class="btn btn-primary">
+                                    💾 Update Profile
+                                </button>
+                            </form>
+                        </div>
+                    </div>
 
-                                <div class="feature-grid">
-                                    <div class="feature-item">
-                                        <h4>Personal Info</h4>
-                                        <p>Update contact details</p>
-                                    </div>
-                                    <div class="feature-item">
-                                        <h4>Security</h4>
-                                        <p>Change password & security</p>
-                                    </div>
-                                    <div class="feature-item">
-                                        <h4>Preferences</h4>
-                                        <p>Notification settings</p>
-                                    </div>
+                    <!-- Security Settings Card -->
+                    <div class="card">
+                        <div class="card-header">
+                            <h3>🔒 Security Settings</h3>
+                        </div>
+                        <div class="card-body">
+                            <form method="POST" action="">
+                                <div class="form-group">
+                                    <label for="current_password">Current Password:</label>
+                                    <input type="password" id="current_password" name="current_password" class="form-control" required>
+                                </div>
+                                
+                                <div class="form-group">
+                                    <label for="new_password">New Password:</label>
+                                    <input type="password" id="new_password" name="new_password" class="form-control" 
+                                           minlength="6" required>
+                                    <small style="color: #666;">Password must be at least 6 characters long</small>
+                                </div>
+                                
+                                <div class="form-group">
+                                    <label for="confirm_password">Confirm New Password:</label>
+                                    <input type="password" id="confirm_password" name="confirm_password" class="form-control" 
+                                           minlength="6" required>
+                                </div>
+                                
+                                <button type="submit" name="change_password" class="btn btn-primary">
+                                    🔑 Change Password
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- Account Information Card -->
+                    <div class="card">
+                        <div class="card-header">
+                            <h3>📋 Account Information</h3>
+                        </div>
+                        <div class="card-body">
+                            <div class="feature-grid">
+                                <div class="feature-item">
+                                    <h4>Account Status</h4>
+                                    <p style="color: #28a745; font-weight: bold;">✅ Active</p>
+                                </div>
+                                <div class="feature-item">
+                                    <h4>User Role</h4>
+                                    <p style="color: #007bff; font-weight: bold;">👨‍🎓 Student</p>
+                                </div>
+                                <div class="feature-item">
+                                    <h4>Registration Date</h4>
+                                    <p>Account created by admin</p>
+                                </div>
+                                <div class="feature-item">
+                                    <h4>Profile Completion</h4>
+                                    <p style="color: #28a745; font-weight: bold;">100% Complete</p>
                                 </div>
                             </div>
                         </div>
@@ -790,37 +995,156 @@ if (mysqli_num_rows($result) > 0) {
 
                 <!-- Students Section -->
                 <div id="students-section" class="content-section">
+                    <?php echo $student_message; ?>
+                    
+                    <!-- Add Student Form -->
                     <div class="card">
                         <div class="card-header">
-                            <h3>👥 My Students</h3>
+                            <h3>➕ Add Student Under Supervision</h3>
                         </div>
                         <div class="card-body">
-                            <div class="dummy-content">
-                                <h3>Student Management</h3>
-                                <p>Manage your assigned students and their progress.</p>
-                                
-                                <div class="coming-soon">
-                                    <h4>👨‍🎓 Student Portal</h4>
-                                    <p>View assigned students, track their progress, and communicate effectively.</p>
+                            <form method="POST" action="">
+                                <div class="form-group">
+                                    <label for="student_user_id">Student User ID:</label>
+                                    <input type="text" id="student_user_id" name="student_user_id" class="form-control" 
+                                           placeholder="Enter student's User ID (e.g., STU001)" required>
+                                    <small style="color: #666;">Enter the User ID of the student you want to supervise</small>
                                 </div>
+                                
+                                <button type="submit" name="add_student" class="btn btn-primary">
+                                    👨‍🎓 Add Student
+                                </button>
+                            </form>
+                        </div>
+                    </div>
 
-                                <div class="feature-grid">
-                                    <div class="feature-item">
-                                        <h4>Student List</h4>
-                                        <p>Your assigned students</p>
-                                    </div>
-                                    <div class="feature-item">
-                                        <h4>Progress Tracking</h4>
-                                        <p>Monitor student progress</p>
-                                    </div>
-                                    <div class="feature-item">
-                                        <h4>Communication</h4>
-                                        <p>Message and guidance tools</p>
-                                    </div>
+                    <!-- Current Students List -->
+                    <div class="card">
+                        <div class="card-header">
+                            <h3>👥 Students Under My Supervision</h3>
+                        </div>
+                        <div class="card-body">
+                            <?php
+                            // Get current supervisor's supervisor_number first
+                            $supervisor_query = "SELECT supervisor_number FROM supervisor WHERE user_id = '$user_id'";
+                            $supervisor_result = mysqli_query($conn, $supervisor_query);
+                            
+                            if (mysqli_num_rows($supervisor_result) > 0) {
+                                $supervisor_data = mysqli_fetch_assoc($supervisor_result);
+                                $supervisor_number = $supervisor_data['supervisor_number'];
+                                
+                                // Fetch students under this supervisor's supervision
+                                $students_query = "SELECT s.user_id, s.student_name, s.student_faculty, s.student_program, 
+                                                         u.user_email, s.student_number
+                                                  FROM student s 
+                                                  JOIN user u ON s.user_id = u.user_id 
+                                                  WHERE s.supervisor_number = '$supervisor_number' 
+                                                  ORDER BY s.student_name";
+                                $students_result = mysqli_query($conn, $students_query);
+                            } else {
+                                $students_result = false;
+                            }
+                            
+                            if ($students_result && mysqli_num_rows($students_result) > 0): ?>
+                                <div class="table-responsive">
+                                    <table class="table">
+                                        <thead>
+                                            <tr>
+                                                <th>User ID</th>
+                                                <th>Student Name</th>
+                                                <th>Faculty</th>
+                                                <th>Program</th>
+                                                <th>Email</th>
+                                                <th>Submissions</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <?php while ($student = mysqli_fetch_assoc($students_result)): 
+                                                // Count thesis submissions for this student
+                                                $submission_count_query = "SELECT COUNT(*) as count FROM thesis WHERE `student _number` = '{$student['user_id']}'";
+                                                $submission_count_result = mysqli_query($conn, $submission_count_query);
+                                                $submission_count = mysqli_fetch_assoc($submission_count_result)['count'];
+                                            ?>
+                                                <tr>
+                                                    <td><strong><?php echo htmlspecialchars($student['user_id']); ?></strong></td>
+                                                    <td><?php echo htmlspecialchars($student['student_name']); ?></td>
+                                                    <td><?php echo htmlspecialchars($student['student_faculty']); ?></td>
+                                                    <td><?php echo htmlspecialchars($student['student_program']); ?></td>
+                                                    <td><?php echo htmlspecialchars($student['user_email']); ?></td>
+                                                    <td>
+                                                        <span class="badge" style="background: <?php echo $submission_count > 0 ? '#28a745' : '#6c757d'; ?>; color: white; padding: 4px 8px; border-radius: 12px; font-size: 12px;">
+                                                            <?php echo $submission_count; ?> submission<?php echo $submission_count != 1 ? 's' : ''; ?>
+                                                        </span>
+                                                    </td>
+                                                </tr>
+                                            <?php endwhile; ?>
+                                        </tbody>
+                                    </table>
+                                </div>
+                                
+                                <div style="margin-top: 15px; padding: 10px; background: #f8f9fa; border-radius: 5px;">
+                                    <p style="margin: 0; color: #6c757d;">
+                                        📊 <strong>Summary:</strong> You are currently supervising <?php echo mysqli_num_rows($students_result); ?> student<?php echo mysqli_num_rows($students_result) != 1 ? 's' : ''; ?>.
+                                    </p>
+                                </div>
+                            <?php else: ?>
+                                <div style="text-align: center; padding: 40px; color: #6c757d;">
+                                    <h4>📝 No Students Assigned</h4>
+                                    <p>You don't have any students under your supervision yet.</p>
+                                    <p>Use the form above to add students by entering their User ID.</p>
+                                </div>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+
+                    <!-- Student Progress Overview -->
+                    <?php if ($students_result && mysqli_num_rows($students_result) > 0): 
+                        // Reset the result pointer to reuse the data
+                        mysqli_data_seek($students_result, 0);
+                    ?>
+                    <div class="card">
+                        <div class="card-header">
+                            <h3>📈 Student Progress Overview</h3>
+                        </div>
+                        <div class="card-body">
+                            <div class="feature-grid">
+                                <?php 
+                                $total_students = 0;
+                                $students_with_submissions = 0;
+                                $total_submissions = 0;
+                                
+                                while ($student = mysqli_fetch_assoc($students_result)): 
+                                    $total_students++;
+                                    $submission_count_query = "SELECT COUNT(*) as count FROM thesis WHERE `student _number` = '{$student['user_id']}'";
+                                    $submission_count_result = mysqli_query($conn, $submission_count_query);
+                                    $submission_count = mysqli_fetch_assoc($submission_count_result)['count'];
+                                    $total_submissions += $submission_count;
+                                    if ($submission_count > 0) $students_with_submissions++;
+                                endwhile; 
+                                ?>
+                                
+                                <div class="feature-item">
+                                    <h4>Total Students</h4>
+                                    <p style="color: #007bff; font-weight: bold; font-size: 24px;"><?php echo $total_students; ?></p>
+                                </div>
+                                <div class="feature-item">
+                                    <h4>Active Students</h4>
+                                    <p style="color: #28a745; font-weight: bold; font-size: 24px;"><?php echo $students_with_submissions; ?></p>
+                                </div>
+                                <div class="feature-item">
+                                    <h4>Total Submissions</h4>
+                                    <p style="color: #ffc107; font-weight: bold; font-size: 24px;"><?php echo $total_submissions; ?></p>
+                                </div>
+                                <div class="feature-item">
+                                    <h4>Progress Rate</h4>
+                                    <p style="color: #17a2b8; font-weight: bold; font-size: 24px;">
+                                        <?php echo $total_students > 0 ? round(($students_with_submissions / $total_students) * 100) : 0; ?>%
+                                    </p>
                                 </div>
                             </div>
                         </div>
                     </div>
+                    <?php endif; ?>
                 </div>
 
                 <!-- Reports Section -->
@@ -860,33 +1184,106 @@ if (mysqli_num_rows($result) > 0) {
 
                 <!-- Profile Section (Supervisor) -->
                 <div id="profile-section" class="content-section">
+                    <?php echo $profile_message; ?>
+                    
+                    <!-- Profile Information Card -->
                     <div class="card">
                         <div class="card-header">
-                            <h3>👤 Edit Profile</h3>
+                            <h3>👤 Professional Information</h3>
                         </div>
                         <div class="card-body">
-                            <div class="dummy-content">
-                                <h3>Profile Management</h3>
-                                <p>Update your professional information and account settings.</p>
-                                
-                                <div class="coming-soon">
-                                    <h4>⚙️ Supervisor Settings</h4>
-                                    <p>Update your professional details, research interests, and contact information.</p>
+                            <form method="POST" action="">
+                                <div class="form-group">
+                                    <label for="supervisor_name">Full Name:</label>
+                                    <input type="text" id="supervisor_name" name="supervisor_name" class="form-control" 
+                                           value="<?php echo htmlspecialchars($user_data['supervisor_name'] ?? ''); ?>" required>
                                 </div>
+                                
+                                <div class="form-group">
+                                    <label for="user_email">Email Address:</label>
+                                    <input type="email" id="user_email" name="user_email" class="form-control" 
+                                           value="<?php echo htmlspecialchars($user_data['user_email'] ?? ''); ?>" required>
+                                </div>
+                                
+                                <div class="form-group">
+                                    <label for="supervisor_faculty">Faculty:</label>
+                                    <input type="text" id="supervisor_faculty" name="supervisor_faculty" class="form-control" 
+                                           value="<?php echo htmlspecialchars($user_data['supervisor_faculty'] ?? ''); ?>" required>
+                                </div>
+                                
+                                <div class="form-group">
+                                    <label for="supervisor_department">Department:</label>
+                                    <input type="text" id="supervisor_department" name="supervisor_department" class="form-control" 
+                                           value="<?php echo htmlspecialchars($user_data['supervisor_department'] ?? ''); ?>" required>
+                                </div>
+                                
+                                <div class="form-group">
+                                    <label>User ID:</label>
+                                    <input type="text" class="form-control" value="<?php echo htmlspecialchars($user_id); ?>" readonly style="background-color: #f8f9fa;">
+                                    <small style="color: #666;">User ID cannot be changed</small>
+                                </div>
+                                
+                                <button type="submit" name="update_profile" class="btn btn-primary">
+                                    💾 Update Profile
+                                </button>
+                            </form>
+                        </div>
+                    </div>
 
-                                <div class="feature-grid">
-                                    <div class="feature-item">
-                                        <h4>Professional Info</h4>
-                                        <p>Update academic details</p>
-                                    </div>
-                                    <div class="feature-item">
-                                        <h4>Research Interests</h4>
-                                        <p>Manage research areas</p>
-                                    </div>
-                                    <div class="feature-item">
-                                        <h4>Security</h4>
-                                        <p>Change password & settings</p>
-                                    </div>
+                    <!-- Security Settings Card -->
+                    <div class="card">
+                        <div class="card-header">
+                            <h3>🔒 Security Settings</h3>
+                        </div>
+                        <div class="card-body">
+                            <form method="POST" action="">
+                                <div class="form-group">
+                                    <label for="current_password">Current Password:</label>
+                                    <input type="password" id="current_password" name="current_password" class="form-control" required>
+                                </div>
+                                
+                                <div class="form-group">
+                                    <label for="new_password">New Password:</label>
+                                    <input type="password" id="new_password" name="new_password" class="form-control" 
+                                           minlength="6" required>
+                                    <small style="color: #666;">Password must be at least 6 characters long</small>
+                                </div>
+                                
+                                <div class="form-group">
+                                    <label for="confirm_password">Confirm New Password:</label>
+                                    <input type="password" id="confirm_password" name="confirm_password" class="form-control" 
+                                           minlength="6" required>
+                                </div>
+                                
+                                <button type="submit" name="change_password" class="btn btn-primary">
+                                    🔑 Change Password
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- Account Information Card -->
+                    <div class="card">
+                        <div class="card-header">
+                            <h3>📋 Account Information</h3>
+                        </div>
+                        <div class="card-body">
+                            <div class="feature-grid">
+                                <div class="feature-item">
+                                    <h4>Account Status</h4>
+                                    <p style="color: #28a745; font-weight: bold;">✅ Active</p>
+                                </div>
+                                <div class="feature-item">
+                                    <h4>User Role</h4>
+                                    <p style="color: #007bff; font-weight: bold;">👨‍🏫 Supervisor</p>
+                                </div>
+                                <div class="feature-item">
+                                    <h4>Registration Date</h4>
+                                    <p>Account created by admin</p>
+                                </div>
+                                <div class="feature-item">
+                                    <h4>Profile Completion</h4>
+                                    <p style="color: #28a745; font-weight: bold;">100% Complete</p>
                                 </div>
                             </div>
                         </div>
