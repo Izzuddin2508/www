@@ -53,12 +53,38 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['submit_thesis'])) {
             $student_data = mysqli_fetch_assoc($student_number_result);
             $student_number = $student_data['student_number'];
             
-            // Insert submission record into thesis table
-            $insert_query = "INSERT INTO thesis (thesis_title, thesis_path, student_number, supervisor_number, thesis_remark) 
-                           VALUES ('$title', '$file_path', '$student_number', " . ($supervisor_number ? "'$supervisor_number'" : 'NULL') . ", '')";
+            // Check if this is a resubmission
+            $is_resubmission = isset($_POST['is_resubmission']) && $_POST['is_resubmission'] == '1';
+            $original_thesis_id = isset($_POST['original_thesis_id']) ? $_POST['original_thesis_id'] : null;
+            
+            if ($is_resubmission && $original_thesis_id) {
+                // For resubmissions, add version tracking information
+                $version_query = "SELECT COUNT(*) as version_count FROM thesis 
+                                WHERE student_number = '$student_number' 
+                                AND thesis_title = '" . mysqli_real_escape_string($conn, $title) . "'";
+                $version_result = mysqli_query($conn, $version_query);
+                $version_data = mysqli_fetch_assoc($version_result);
+                $version_number = $version_data['version_count'] + 1;
+                
+                // Insert new version with version tracking
+                $insert_query = "INSERT INTO thesis (thesis_title, thesis_path, student_number, supervisor_number, thesis_remark) 
+                               VALUES ('" . mysqli_real_escape_string($conn, $title) . " (v$version_number)', 
+                                       '$file_path', '$student_number', " . 
+                                       ($supervisor_number ? "'$supervisor_number'" : 'NULL') . ", 
+                                       'Resubmission of thesis ID: $original_thesis_id')";
+                
+                $success_message = "Revised thesis submitted successfully! (Version $version_number)";
+            } else {
+                // Regular new submission
+                $insert_query = "INSERT INTO thesis (thesis_title, thesis_path, student_number, supervisor_number, thesis_remark) 
+                               VALUES ('" . mysqli_real_escape_string($conn, $title) . "', '$file_path', '$student_number', " . 
+                               ($supervisor_number ? "'$supervisor_number'" : 'NULL') . ", '')";
+                
+                $success_message = "Thesis submitted successfully!";
+            }
             
             if (mysqli_query($conn, $insert_query)) {
-                $submission_message = '<div style="color: green;">Thesis submitted successfully!</div>';
+                $submission_message = '<div style="color: green;">' . $success_message . '</div>';
             } else {
                 $submission_message = '<div style="color: red;">Error submitting thesis: ' . mysqli_error($conn) . '</div>';
             }
@@ -595,6 +621,16 @@ if (mysqli_num_rows($result) > 0) {
             color: #155724;
         }
 
+        .status-failed {
+            background: #f8d7da;
+            color: #721c24;
+        }
+
+        .status-revision {
+            background: #d1ecf1;
+            color: #0c5460;
+        }
+
         .status-rejected {
             background: #f8d7da;
             color: #721c24;
@@ -734,9 +770,58 @@ if (mysqli_num_rows($result) > 0) {
                 
                 <!-- Submit Section -->
                 <div id="submit-section" class="content-section">
+                    <?php
+                    // Check if student has any thesis requiring revision or failed
+                    $check_latest_query = "SELECT thesis_id, thesis_title, review_status, reviewer_remarks 
+                                         FROM thesis 
+                                         WHERE student_number = (SELECT student_number FROM student WHERE user_id = '$user_id') 
+                                         ORDER BY thesis_id DESC LIMIT 1";
+                    $check_latest_result = mysqli_query($conn, $check_latest_query);
+                    $latest_submission = mysqli_fetch_assoc($check_latest_result);
+                    
+                    $can_submit_new = true;
+                    $needs_resubmission = false;
+                    
+                    if ($latest_submission) {
+                        if (in_array($latest_submission['review_status'], ['revision_required', 'failed'])) {
+                            $needs_resubmission = true;
+                        } elseif ($latest_submission['review_status'] == 'pending') {
+                            $can_submit_new = false; // Don't allow new submission if there's a pending one
+                        }
+                    }
+                    ?>
+                    
+                    <?php if ($needs_resubmission): ?>
+                    <!-- Resubmission Notice -->
+                    <div class="card" style="border-left: 4px solid #17a2b8;">
+                        <div class="card-header" style="background-color: #d1ecf1; color: #0c5460;">
+                            <h3>📝 Resubmission Required</h3>
+                        </div>
+                        <div class="card-body">
+                            <p><strong>Your latest thesis submission requires attention:</strong></p>
+                            <p><strong>Title:</strong> <?php echo htmlspecialchars($latest_submission['thesis_title']); ?></p>
+                            <p><strong>Status:</strong> 
+                                <?php if($latest_submission['review_status'] == 'revision_required'): ?>
+                                    <span class="status-badge status-revision">📝 Revision Required</span>
+                                <?php else: ?>
+                                    <span class="status-badge status-failed">❌ Failed</span>
+                                <?php endif; ?>
+                            </p>
+                            <?php if (!empty($latest_submission['reviewer_remarks'])): ?>
+                            <p><strong>Reviewer Comments:</strong></p>
+                            <div style="background: #f8f9fa; padding: 10px; border-radius: 5px; margin: 10px 0;">
+                                <?php echo nl2br(htmlspecialchars($latest_submission['reviewer_remarks'])); ?>
+                            </div>
+                            <?php endif; ?>
+                            <p style="color: #0c5460; font-weight: 500;">Please submit a revised version of your thesis below. Your previous submission will be kept for reference.</p>
+                        </div>
+                    </div>
+                    <?php endif; ?>
+                    
+                    <?php if ($can_submit_new || $needs_resubmission): ?>
                     <div class="card">
                         <div class="card-header">
-                            <h3>📄 Thesis Submission</h3>
+                            <h3><?php echo $needs_resubmission ? '� Submit Revised Thesis' : '�📄 Thesis Submission'; ?></h3>
                         </div>
                         <div class="card-body">
                             <?php echo $submission_message; ?>
@@ -745,7 +830,9 @@ if (mysqli_num_rows($result) > 0) {
                                 <div class="form-group">
                                     <label for="thesis_title">Thesis Title:</label>
                                     <input type="text" id="thesis_title" name="thesis_title" class="form-control" 
-                                           placeholder="Enter your thesis title" required>
+                                           placeholder="Enter your thesis title" 
+                                           value="<?php echo $needs_resubmission ? htmlspecialchars($latest_submission['thesis_title']) : ''; ?>" 
+                                           required>
                                 </div>
                                 
                                 <div class="form-group">
@@ -755,12 +842,30 @@ if (mysqli_num_rows($result) > 0) {
                                     <small style="color: #666;">Accepted formats: PDF, DOC, DOCX (Max size: 10MB)</small>
                                 </div>
                                 
+                                <?php if ($needs_resubmission): ?>
+                                <input type="hidden" name="is_resubmission" value="1">
+                                <input type="hidden" name="original_thesis_id" value="<?php echo $latest_submission['thesis_id']; ?>">
+                                <?php endif; ?>
+                                
                                 <button type="submit" name="submit_thesis" class="btn btn-primary">
-                                    📤 Submit Thesis
+                                    <?php echo $needs_resubmission ? '📝 Submit Revised Thesis' : '📤 Submit Thesis'; ?>
                                 </button>
                             </form>
                         </div>
                     </div>
+                    <?php elseif (!$can_submit_new): ?>
+                    <div class="card">
+                        <div class="card-header">
+                            <h3>📄 Thesis Submission</h3>
+                        </div>
+                        <div class="card-body">
+                            <div style="background: #fff3cd; color: #856404; padding: 15px; border-radius: 5px; text-align: center;">
+                                <h4>⏳ Submission Under Review</h4>
+                                <p>You have a thesis submission currently under review. Please wait for the review to complete before submitting a new thesis.</p>
+                            </div>
+                        </div>
+                    </div>
+                    <?php endif; ?>
 
                     <!-- Submission History -->
                     <?php
@@ -780,14 +885,21 @@ if (mysqli_num_rows($result) > 0) {
                                         <th>Submitted</th>
                                         <th>File</th>
                                         <th>Status</th>
-                                        <th>Remark</th>
+                                        <th>Review Date</th>
+                                        <th>Comments</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     <?php while ($submission = mysqli_fetch_assoc($submissions_result)): ?>
                                     <tr>
-                                        <td><?php echo htmlspecialchars($submission['thesis_title']); ?></td>
-                                        <td>ID: <?php echo $submission['thesis_id']; ?></td>
+                                        <td style="min-width: 200px;">
+                                            <strong><?php echo htmlspecialchars($submission['thesis_title']); ?></strong>
+                                            <br><small style="color: #666;">ID: <?php echo $submission['thesis_id']; ?></small>
+                                        </td>
+                                        <td style="min-width: 120px;">
+                                            <?php echo date('M j, Y', strtotime($submission['submission_date'])); ?>
+                                            <br><small style="color: #666;"><?php echo date('g:i A', strtotime($submission['submission_date'])); ?></small>
+                                        </td>
                                         <td>
                                             <a href="<?php echo htmlspecialchars($submission['thesis_path']); ?>" 
                                                target="_blank" class="btn" style="padding: 4px 8px; font-size: 12px;">
@@ -795,10 +907,45 @@ if (mysqli_num_rows($result) > 0) {
                                             </a>
                                         </td>
                                         <td>
-                                            <span class="status-badge status-pending">Pending Review</span>
+                                            <?php
+                                            switch($submission['review_status']) {
+                                                case 'pending':
+                                                    echo '<span class="status-badge status-pending">⏳ Pending Review</span>';
+                                                    break;
+                                                case 'approved':
+                                                    echo '<span class="status-badge status-approved">✅ Approved</span>';
+                                                    break;
+                                                case 'failed':
+                                                    echo '<span class="status-badge status-failed">❌ Failed</span>';
+                                                    break;
+                                                case 'revision_required':
+                                                    echo '<span class="status-badge status-revision">📝 Revision Required</span>';
+                                                    break;
+                                                default:
+                                                    echo '<span class="status-badge status-pending">⏳ Pending Review</span>';
+                                            }
+                                            ?>
                                         </td>
-                                        <td>
-                                            <?php echo !empty($submission['thesis_remark']) ? htmlspecialchars($submission['thesis_remark']) : 'No remarks yet'; ?>
+                                        <td style="min-width: 120px;">
+                                            <?php 
+                                            if ($submission['review_date']) {
+                                                echo date('M j, Y', strtotime($submission['review_date']));
+                                                echo '<br><small style="color: #666;">' . date('g:i A', strtotime($submission['review_date'])) . '</small>';
+                                            } else {
+                                                echo '<span style="color: #999;">Not reviewed</span>';
+                                            }
+                                            ?>
+                                        </td>
+                                        <td style="max-width: 300px;">
+                                            <?php if (!empty($submission['reviewer_remarks'])): ?>
+                                                <div style="background: #f8f9fa; padding: 8px; border-radius: 4px; font-size: 13px;">
+                                                    <?php echo nl2br(htmlspecialchars($submission['reviewer_remarks'])); ?>
+                                                </div>
+                                            <?php elseif (!empty($submission['thesis_remark'])): ?>
+                                                <small style="color: #666;"><?php echo htmlspecialchars($submission['thesis_remark']); ?></small>
+                                            <?php else: ?>
+                                                <span style="color: #999;">No comments yet</span>
+                                            <?php endif; ?>
                                         </td>
                                     </tr>
                                     <?php endwhile; ?>

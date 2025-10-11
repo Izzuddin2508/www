@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: localhost:3306
--- Generation Time: Oct 11, 2025 at 01:17 PM
+-- Generation Time: Oct 11, 2025 at 02:20 PM
 -- Server version: 8.4.3
 -- PHP Version: 8.3.26
 
@@ -41,7 +41,7 @@ CREATE TABLE `student` (
 --
 
 INSERT INTO `student` (`student_number`, `user_id`, `student_name`, `student_faculty`, `student_program`, `supervisor_number`) VALUES
-(5, '22222', 'norman', 'cscsc', 'cs', NULL);
+(5, '22222', 'norman', 'cscsc', 'cs', 3);
 
 -- --------------------------------------------------------
 
@@ -63,7 +63,8 @@ CREATE TABLE `supervisor` (
 
 INSERT INTO `supervisor` (`supervisor_number`, `user_id`, `supervisor_name`, `supervisor_faculty`, `supervisor_department`) VALUES
 (1, 'S1001', 'Dr. Ahmad Zulkifli', 'Faculty of Science and Technology', 'Computer Science Department'),
-(2, 'S1002', 'Dr. Noraini Hassan', 'Faculty of Leadership and Management', 'Islamic Studies Department');
+(2, 'S1002', 'Dr. Noraini Hassan', 'Faculty of Leadership and Management', 'Islamic Studies Department'),
+(3, '3333333', 'Dr Mamat Khalid', 'cs', 'cs');
 
 -- --------------------------------------------------------
 
@@ -75,10 +76,21 @@ CREATE TABLE `thesis` (
   `thesis_id` int NOT NULL,
   `thesis_title` varchar(255) NOT NULL,
   `thesis_path` varchar(255) NOT NULL,
-  `student _number` int NOT NULL,
+  `student_number` int NOT NULL,
   `supervisor_number` int NOT NULL,
-  `thesis_remark` varchar(255) NOT NULL
+  `thesis_remark` varchar(255) NOT NULL,
+  `submission_date` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `review_status` enum('pending','approved','failed','revision_required') DEFAULT 'pending',
+  `review_date` timestamp NULL DEFAULT NULL,
+  `reviewer_remarks` text
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+--
+-- Dumping data for table `thesis`
+--
+
+INSERT INTO `thesis` (`thesis_id`, `thesis_title`, `thesis_path`, `student_number`, `supervisor_number`, `thesis_remark`, `submission_date`, `review_status`, `review_date`, `reviewer_remarks`) VALUES
+(3, 'climate change', 'uploads/thesis/22222_1760192182.pdf', 5, 3, '', '2025-10-11 14:16:22', 'revision_required', '2025-10-11 14:18:07', 'gunakan grammarly untuk baiki ayat anda');
 
 -- --------------------------------------------------------
 
@@ -105,7 +117,7 @@ INSERT INTO `user` (`user_number`, `user_id`, `user_email`, `user_password`, `us
 (2, 'S1002', 'supervisor2@usim.edu.my', 'ab56b4d92b40713acc5af89985d4b786', 'supervisor', 0, NULL),
 (7, '22222', 'norman@gmail.com', 'abc123', 'student', 1, 123456789123),
 (8, '333333', NULL, NULL, 'student', 0, 123456789234),
-(9, '3333333', NULL, NULL, 'supervisor', 0, 123456789456);
+(9, '3333333', 'matkhalid@gmail.com', 'abc123', 'supervisor', 0, 123456789456);
 
 --
 -- Indexes for dumped tables
@@ -131,8 +143,9 @@ ALTER TABLE `supervisor`
 --
 ALTER TABLE `thesis`
   ADD PRIMARY KEY (`thesis_id`),
-  ADD UNIQUE KEY `student _number` (`student _number`),
-  ADD UNIQUE KEY `supervisor_number` (`supervisor_number`);
+  ADD KEY `idx_student_number` (`student_number`),
+  ADD KEY `idx_supervisor_number` (`supervisor_number`),
+  ADD KEY `idx_review_status` (`review_status`);
 
 --
 -- Indexes for table `user`
@@ -157,13 +170,13 @@ ALTER TABLE `student`
 -- AUTO_INCREMENT for table `supervisor`
 --
 ALTER TABLE `supervisor`
-  MODIFY `supervisor_number` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
+  MODIFY `supervisor_number` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=4;
 
 --
 -- AUTO_INCREMENT for table `thesis`
 --
 ALTER TABLE `thesis`
-  MODIFY `thesis_id` int NOT NULL AUTO_INCREMENT;
+  MODIFY `thesis_id` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=4;
 
 --
 -- AUTO_INCREMENT for table `user`
@@ -187,6 +200,13 @@ ALTER TABLE `student`
 --
 ALTER TABLE `supervisor`
   ADD CONSTRAINT `supervisor_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `user` (`user_id`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+--
+-- Constraints for table `thesis`
+--
+ALTER TABLE `thesis`
+  ADD CONSTRAINT `thesis_student_fk` FOREIGN KEY (`student_number`) REFERENCES `student` (`student_number`) ON DELETE CASCADE ON UPDATE CASCADE,
+  ADD CONSTRAINT `thesis_supervisor_fk` FOREIGN KEY (`supervisor_number`) REFERENCES `supervisor` (`supervisor_number`) ON DELETE CASCADE ON UPDATE CASCADE;
 COMMIT;
 
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;
