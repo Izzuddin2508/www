@@ -658,7 +658,15 @@ if (mysqli_num_rows($result) > 0) {
             document.getElementById(tabName).classList.add('active');
             
             // Add active class to clicked tab
-            event.target.classList.add('active');
+            if (event && event.target) {
+                event.target.classList.add('active');
+            }
+            
+            // Update URL to maintain section state (without refreshing)
+            const urlParams = new URLSearchParams(window.location.search);
+            urlParams.set('section', tabName);
+            const newUrl = window.location.pathname + '?' + urlParams.toString();
+            window.history.replaceState({}, '', newUrl);
         }
 
         // Greeting message
@@ -673,14 +681,27 @@ if (mysqli_num_rows($result) > 0) {
             const userName = "<?php echo $is_student ? addslashes($user_data['student_name']) : addslashes($user_data['supervisor_name']); ?>";
             document.getElementById("greeting").innerText = greeting + ", " + userName + "!";
             
-            // Show first tab by default
-            <?php if ($is_student): ?>
-            showTab('submit-section');
-            document.querySelector('[onclick*="submit-section"]').classList.add('active');
-            <?php else: ?>
-            showTab('review-section');
-            document.querySelector('[onclick*="review-section"]').classList.add('active');
-            <?php endif; ?>
+            // Check if there's a section parameter in URL
+            const urlParams = new URLSearchParams(window.location.search);
+            const activeSection = urlParams.get('section');
+            
+            if (activeSection) {
+                // Show the specified section
+                showTab(activeSection);
+                const targetTab = document.querySelector(`[onclick*="${activeSection}"]`);
+                if (targetTab) {
+                    targetTab.classList.add('active');
+                }
+            } else {
+                // Show first tab by default
+                <?php if ($is_student): ?>
+                showTab('submit-section');
+                document.querySelector('[onclick*="submit-section"]').classList.add('active');
+                <?php else: ?>
+                showTab('review-section');
+                document.querySelector('[onclick*="review-section"]').classList.add('active');
+                <?php endif; ?>
+            }
         };
     </script>
 </head>
@@ -739,6 +760,9 @@ if (mysqli_num_rows($result) > 0) {
                 </button>
                 <button class="nav-tab" onclick="showTab('students-section')">
                     <i>👥</i> Students
+                </button>
+                <button class="nav-tab" onclick="showTab('database-section')">
+                    <i>📚</i> Database
                 </button>
                 <button class="nav-tab" onclick="showTab('reports-section')">
                     <i>📈</i> Reports
@@ -993,34 +1017,235 @@ if (mysqli_num_rows($result) > 0) {
 
                 <!-- Database Section -->
                 <div id="database-section" class="content-section">
+                    <?php
+                    // Get search parameters
+                    $search_title = isset($_GET['search_title']) ? mysqli_real_escape_string($conn, $_GET['search_title']) : '';
+                    $search_student = isset($_GET['search_student']) ? mysqli_real_escape_string($conn, $_GET['search_student']) : '';
+                    $search_supervisor = isset($_GET['search_supervisor']) ? mysqli_real_escape_string($conn, $_GET['search_supervisor']) : '';
+                    $filter_faculty = isset($_GET['filter_faculty']) ? mysqli_real_escape_string($conn, $_GET['filter_faculty']) : '';
+                    $filter_year = isset($_GET['filter_year']) ? mysqli_real_escape_string($conn, $_GET['filter_year']) : '';
+
+                    // Build WHERE clause for search/filter - only show approved thesis
+                    $where_conditions = ["t.review_status = 'approved'"];
+                    if (!empty($search_title)) {
+                        $where_conditions[] = "t.thesis_title LIKE '%$search_title%'";
+                    }
+                    if (!empty($search_student)) {
+                        $where_conditions[] = "st.student_name LIKE '%$search_student%'";
+                    }
+                    if (!empty($search_supervisor)) {
+                        $where_conditions[] = "sp.supervisor_name LIKE '%$search_supervisor%'";
+                    }
+                    if (!empty($filter_faculty)) {
+                        $where_conditions[] = "st.student_faculty = '$filter_faculty'";
+                    }
+                    if (!empty($filter_year)) {
+                        $where_conditions[] = "YEAR(t.submission_date) = '$filter_year'";
+                    }
+
+                    $where_clause = 'WHERE ' . implode(' AND ', $where_conditions);
+
+                    // Query to get all thesis with student and supervisor information
+                    $database_query = "SELECT 
+                                        t.thesis_id,
+                                        t.thesis_title,
+                                        t.thesis_path,
+                                        t.submission_date,
+                                        t.review_status,
+                                        t.review_date,
+                                        t.reviewer_remarks,
+                                        st.student_name,
+                                        st.student_faculty,
+                                        st.student_program,
+                                        st.student_number,
+                                        sp.supervisor_name,
+                                        sp.supervisor_faculty,
+                                        sp.supervisor_department,
+                                        sp.supervisor_number
+                                      FROM thesis t
+                                      LEFT JOIN student st ON t.student_number = st.student_number
+                                      LEFT JOIN supervisor sp ON t.supervisor_number = sp.supervisor_number
+                                      $where_clause
+                                      ORDER BY t.submission_date DESC";
+
+                    $database_result = mysqli_query($conn, $database_query);
+
+                    // Get unique faculties and years for filter dropdowns
+                    $faculties_query = "SELECT DISTINCT student_faculty FROM student WHERE student_faculty IS NOT NULL AND student_faculty != '' ORDER BY student_faculty";
+                    $faculties_result = mysqli_query($conn, $faculties_query);
+
+                    $years_query = "SELECT DISTINCT YEAR(submission_date) as year FROM thesis WHERE submission_date IS NOT NULL ORDER BY year DESC";
+                    $years_result = mysqli_query($conn, $years_query);
+                    ?>
+
                     <div class="card">
                         <div class="card-header">
-                            <h3>📚 Thesis Database</h3>
+                            <h3>📚 Approved Thesis Repository</h3>
+                            <p style="margin: 0; color: #666; font-size: 14px;">Browse and search through approved thesis submissions for reference</p>
                         </div>
                         <div class="card-body">
-                            <div class="dummy-content">
-                                <h3>Thesis Repository</h3>
-                                <p>Browse and search through the university's thesis database.</p>
+                            
+                            <!-- Search and Filter Section -->
+                            <form method="GET" action="" style="background: #f8f9fa; padding: 20px; border-radius: 8px; margin-bottom: 20px;">
+                                <input type="hidden" name="section" value="database-section">
+                                <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 15px; margin-bottom: 15px;">
+                                    <div class="form-group" style="margin: 0;">
+                                        <label for="search_title" style="font-weight: 500; margin-bottom: 5px; display: block;">🔍 Search Title:</label>
+                                        <input type="text" id="search_title" name="search_title" class="form-control" 
+                                               placeholder="Enter thesis title keywords" value="<?php echo htmlspecialchars($search_title); ?>">
+                                    </div>
+                                    <div class="form-group" style="margin: 0;">
+                                        <label for="search_student" style="font-weight: 500; margin-bottom: 5px; display: block;">👨‍🎓 Search Student:</label>
+                                        <input type="text" id="search_student" name="search_student" class="form-control" 
+                                               placeholder="Enter student name" value="<?php echo htmlspecialchars($search_student); ?>">
+                                    </div>
+                                    <div class="form-group" style="margin: 0;">
+                                        <label for="search_supervisor" style="font-weight: 500; margin-bottom: 5px; display: block;">👨‍🏫 Search Supervisor:</label>
+                                        <input type="text" id="search_supervisor" name="search_supervisor" class="form-control" 
+                                               placeholder="Enter supervisor name" value="<?php echo htmlspecialchars($search_supervisor); ?>">
+                                    </div>
+                                </div>
                                 
-                                <div class="coming-soon">
-                                    <h4>🔍 Database Access</h4>
-                                    <p>Search and browse approved theses from other students. Filter by faculty, program, year, and keywords.</p>
+                                <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 15px; margin-bottom: 15px;">
+                                    <div class="form-group" style="margin: 0;">
+                                        <label for="filter_faculty" style="font-weight: 500; margin-bottom: 5px; display: block;">🏫 Faculty:</label>
+                                        <select id="filter_faculty" name="filter_faculty" class="form-control">
+                                            <option value="">All Faculties</option>
+                                            <?php while ($faculty = mysqli_fetch_assoc($faculties_result)): ?>
+                                                <option value="<?php echo htmlspecialchars($faculty['student_faculty']); ?>" 
+                                                        <?php echo $filter_faculty == $faculty['student_faculty'] ? 'selected' : ''; ?>>
+                                                    <?php echo htmlspecialchars($faculty['student_faculty']); ?>
+                                                </option>
+                                            <?php endwhile; ?>
+                                        </select>
+                                    </div>
+                                    <div class="form-group" style="margin: 0;">
+                                        <label for="filter_year" style="font-weight: 500; margin-bottom: 5px; display: block;">📅 Year:</label>
+                                        <select id="filter_year" name="filter_year" class="form-control">
+                                            <option value="">All Years</option>
+                                            <?php 
+                                            mysqli_data_seek($years_result, 0);
+                                            while ($year = mysqli_fetch_assoc($years_result)): 
+                                            ?>
+                                                <option value="<?php echo $year['year']; ?>" 
+                                                        <?php echo $filter_year == $year['year'] ? 'selected' : ''; ?>>
+                                                    <?php echo $year['year']; ?>
+                                                </option>
+                                            <?php endwhile; ?>
+                                        </select>
+                                    </div>
+                                    <div style="display: flex; align-items: end; gap: 10px;">
+                                        <button type="submit" class="btn btn-primary" style="flex: 1;">🔍 Search</button>
+                                        <a href="?section=database-section" 
+                                           class="btn" style="background: #6c757d; color: white; text-decoration: none; flex: 1; text-align: center;">🔄 Reset</a>
+                                    </div>
                                 </div>
+                            </form>
 
-                                <div class="feature-grid">
-                                    <div class="feature-item">
-                                        <h4>Search Function</h4>
-                                        <p>Advanced search capabilities</p>
-                                    </div>
-                                    <div class="feature-item">
-                                        <h4>Filter Options</h4>
-                                        <p>Filter by various criteria</p>
-                                    </div>
-                                    <div class="feature-item">
-                                        <h4>Download Access</h4>
-                                        <p>Download approved theses</p>
-                                    </div>
-                                </div>
+                            <!-- Results Summary -->
+                            <?php 
+                            $total_results = mysqli_num_rows($database_result);
+                            ?>
+                            <div style="background: #e9ecef; padding: 10px; border-radius: 5px; margin-bottom: 20px;">
+                                <strong>📊 Results: </strong><?php echo $total_results; ?> approved thesis found
+                                <?php if (!empty($search_title) || !empty($search_student) || !empty($search_supervisor) || !empty($filter_faculty) || !empty($filter_year)): ?>
+                                    <span style="color: #0066cc;">| Filters applied</span>
+                                <?php endif; ?>
+                            </div>
+
+                            <!-- Thesis Database Table -->
+                            <?php if ($total_results > 0): ?>
+                            <div style="overflow-x: auto;">
+                                <table class="table" style="min-width: 1200px;">
+                                    <thead>
+                                        <tr style="background: #343a40; color: white;">
+                                            <th style="width: 250px;">📄 Thesis Information</th>
+                                            <th style="width: 200px;">👨‍🎓 Student Details</th>
+                                            <th style="width: 200px;">👨‍🏫 Supervisor Details</th>
+                                            <th style="width: 150px;">📅 Dates</th>
+                                            <th style="width: 200px;">💬 Comments</th>
+                                            <th style="width: 80px;">📁 File</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <?php while ($thesis = mysqli_fetch_assoc($database_result)): ?>
+                                        <tr style="border-bottom: 2px solid #e9ecef;">
+                                            <td style="vertical-align: top; padding: 15px;">
+                                                <div>
+                                                    <strong style="color: #2c3e50; font-size: 14px;">
+                                                        <?php echo htmlspecialchars($thesis['thesis_title']); ?>
+                                                    </strong>
+                                                    <br><small style="color: #666;">ID: <?php echo $thesis['thesis_id']; ?></small>
+                                                </div>
+                                            </td>
+                                            <td style="vertical-align: top; padding: 15px;">
+                                                <div>
+                                                    <strong><?php echo htmlspecialchars($thesis['student_name'] ?? 'N/A'); ?></strong>
+                                                    <br><small style="color: #666;">ID: <?php echo $thesis['student_number'] ?? 'N/A'; ?></small>
+                                                    <br><small style="color: #666;">📚 <?php echo htmlspecialchars($thesis['student_program'] ?? 'N/A'); ?></small>
+                                                    <br><small style="color: #666;">🏫 <?php echo htmlspecialchars($thesis['student_faculty'] ?? 'N/A'); ?></small>
+                                                </div>
+                                            </td>
+                                            <td style="vertical-align: top; padding: 15px;">
+                                                <div>
+                                                    <strong><?php echo htmlspecialchars($thesis['supervisor_name'] ?? 'N/A'); ?></strong>
+                                                    <br><small style="color: #666;">ID: <?php echo $thesis['supervisor_number'] ?? 'N/A'; ?></small>
+                                                    <br><small style="color: #666;">🏫 <?php echo htmlspecialchars($thesis['supervisor_faculty'] ?? 'N/A'); ?></small>
+                                                    <br><small style="color: #666;">🏢 <?php echo htmlspecialchars($thesis['supervisor_department'] ?? 'N/A'); ?></small>
+                                                </div>
+                                            </td>
+                                            <td style="vertical-align: top; padding: 15px;">
+                                                <div>
+                                                    <strong>Submitted:</strong>
+                                                    <br><small><?php echo date('M j, Y', strtotime($thesis['submission_date'])); ?></small>
+                                                    <?php if ($thesis['review_date']): ?>
+                                                    <br><br><strong>Approved:</strong>
+                                                    <br><small><?php echo date('M j, Y', strtotime($thesis['review_date'])); ?></small>
+                                                    <?php endif; ?>
+                                                </div>
+                                            </td>
+                                            <td style="vertical-align: top; padding: 15px; max-width: 200px;">
+                                                <?php if (!empty($thesis['reviewer_remarks'])): ?>
+                                                    <div style="background: #f8f9fa; padding: 8px; border-radius: 4px; font-size: 12px; max-height: 80px; overflow-y: auto;">
+                                                        <?php echo nl2br(htmlspecialchars(substr($thesis['reviewer_remarks'], 0, 100))); ?>
+                                                        <?php if (strlen($thesis['reviewer_remarks']) > 100): ?>
+                                                            <span style="color: #666;">...</span>
+                                                        <?php endif; ?>
+                                                    </div>
+                                                <?php else: ?>
+                                                    <span style="color: #999; font-size: 12px;">No comments</span>
+                                                <?php endif; ?>
+                                            </td>
+                                            <td style="vertical-align: top; padding: 15px; text-align: center;">
+                                                <a href="<?php echo htmlspecialchars($thesis['thesis_path']); ?>" 
+                                                   target="_blank" class="btn" 
+                                                   style="padding: 6px 10px; font-size: 11px; background: #28a745; color: white; text-decoration: none; border-radius: 4px;">
+                                                    📄 Download
+                                                </a>
+                                            </td>
+                                        </tr>
+                                        <?php endwhile; ?>
+                                    </tbody>
+                                </table>
+                            </div>
+                            <?php else: ?>
+                            <div style="text-align: center; padding: 40px; background: #f8f9fa; border-radius: 8px;">
+                                <h4 style="color: #666;">📭 No Approved Thesis Found</h4>
+                                <p style="color: #999;">No approved thesis match your search criteria. Try adjusting your filters or search terms.</p>
+                            </div>
+                            <?php endif; ?>
+
+                            <!-- Information -->
+                            <div style="margin-top: 20px; padding: 15px; background: #d4edda; border-radius: 8px; border-left: 4px solid #28a745;">
+                                <h5 style="margin-bottom: 10px; color: #155724;">✅ Approved Thesis Repository</h5>
+                                <p style="margin: 0; font-size: 14px; color: #155724;">
+                                    <strong>📚 What you see here:</strong> This repository displays only approved and successfully defended thesis submissions. 
+                                    All files are available for download and can serve as valuable reference material for your research.
+                                </p>
+                                <p style="margin: 10px 0 0 0; font-size: 12px; color: #0c5460;">
+                                    <strong>💡 Tip:</strong> Use the search and filter options above to find thesis related to your field of study, 
+                                    specific faculty, or research year for better reference material.
+                                </p>
                             </div>
                         </div>
                     </div>
