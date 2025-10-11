@@ -8,45 +8,134 @@ if (!isset($_SESSION['admin_logged_in'])) {
     exit();
 }
 
+// Handle PDF download for unregistered users
+if (isset($_GET['download_unregistered_pdf'])) {
+    // Get unregistered users
+    $unregistered_query = "SELECT user_id, ic_number, user_role FROM user WHERE user_email IS NULL OR user_password IS NULL OR user_email = '' OR user_password = '' ORDER BY user_role, user_id";
+    $unregistered_result = mysqli_query($conn, $unregistered_query);
+    
+    // Create formatted content
+    $content = "<!DOCTYPE html>
+<html>
+<head>
+    <meta charset='UTF-8'>
+    <title>Unregistered Users Report</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        .header { text-align: center; margin-bottom: 30px; }
+        .header h1 { color: #001f3f; margin: 0; }
+        .header p { margin: 5px 0; color: #666; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { border: 1px solid #ddd; padding: 12px; text-align: left; }
+        th { background-color: #001f3f; color: white; }
+        tr:nth-child(even) { background-color: #f2f2f2; }
+        .summary { margin-top: 30px; padding: 15px; background-color: #f8f9fa; border-radius: 5px; }
+        .role-student { color: #28a745; font-weight: bold; }
+        .role-supervisor { color: #007bff; font-weight: bold; }
+        @media print {
+            body { margin: 0; }
+            .no-print { display: none; }
+        }
+    </style>
+</head>
+<body>
+    <div class='header'>
+        <h1>USIM eThesis System</h1>
+        <h2>Unregistered Users Report</h2>
+        <p>Generated on: " . date('d/m/Y H:i:s') . "</p>
+    </div>
+    
+    <table>
+        <thead>
+            <tr>
+                <th>No.</th>
+                <th>User ID</th>
+                <th>IC Number</th>
+                <th>Role</th>
+            </tr>
+        </thead>
+        <tbody>";
+    
+    $count = 1;
+    $student_count = 0;
+    $supervisor_count = 0;
+    
+    while ($user = mysqli_fetch_assoc($unregistered_result)) {
+        $role_class = $user['user_role'] == 'student' ? 'role-student' : 'role-supervisor';
+        $ic_display = $user['ic_number'] ? $user['ic_number'] : 'Not Set';
+        $content .= "<tr>
+            <td>{$count}</td>
+            <td>{$user['user_id']}</td>
+            <td>{$ic_display}</td>
+            <td class='{$role_class}'>" . ucfirst($user['user_role']) . "</td>
+        </tr>";
+        
+        if ($user['user_role'] == 'student') {
+            $student_count++;
+        } elseif ($user['user_role'] == 'supervisor') {
+            $supervisor_count++;
+        }
+        $count++;
+    }
+    
+    $total = $student_count + $supervisor_count;
+    
+    $content .= "</tbody>
+    </table>
+    
+    <div class='summary'>
+        <h3>Summary</h3>
+        <p><strong>Students:</strong> {$student_count}</p>
+        <p><strong>Supervisors:</strong> {$supervisor_count}</p>
+        <p><strong>Total Unregistered Users:</strong> {$total}</p>
+    </div>
+    
+    <div class='no-print' style='margin-top: 30px; text-align: center;'>
+        <button onclick='window.print()' style='padding: 10px 20px; background-color: #001f3f; color: white; border: none; border-radius: 5px; cursor: pointer;'>Print Report</button>
+    </div>
+</body>
+</html>";
+    
+    // Set headers for download
+    header('Content-Type: text/html; charset=utf-8');
+    header('Content-Disposition: attachment; filename="unregistered_users_report_' . date('Y-m-d') . '.html"');
+    
+    echo $content;
+    exit();
+}
+
 // Handle user registration
 if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['register_user'])) {
     $user_id = $_POST['user_id'];
-    $user_email = $_POST['user_email'];
-    $user_password = $_POST['user_password'];
+    $ic_number = $_POST['ic_number'];
     $user_role = $_POST['user_role'];
-    $name = $_POST['name'];
-    $faculty = $_POST['faculty'];
-    $program = $_POST['program'];
-    $department = $_POST['department'];
 
-    // Check if user_id or email already exists
-    $check_query = "SELECT * FROM user WHERE user_id='$user_id' OR user_email='$user_email'";
-    $check_result = mysqli_query($conn, $check_query);
-    
-    if (mysqli_num_rows($check_result) > 0) {
-        $error_message = "User ID or Email already exists!";
+    // Validate IC number format (should be 12 digits)
+    if (!preg_match('/^\d{12}$/', $ic_number)) {
+        $error_message = "IC Number must be exactly 12 digits!";
     } else {
-        // Insert into user table
-        $user_query = "INSERT INTO user (user_id, user_email, user_password, user_role, is_logged_in) 
-                       VALUES ('$user_id', '$user_email', '$user_password', '$user_role', 0)";
+        // Check if user_id already exists
+        $check_user_id = "SELECT * FROM user WHERE user_id='$user_id'";
+        $result_user_id = mysqli_query($conn, $check_user_id);
         
-        if (mysqli_query($conn, $user_query)) {
-            // Insert into role-specific table
-            if ($user_role == 'student') {
-                $role_query = "INSERT INTO student (user_id, student_name, student_faculty, student_program) 
-                               VALUES ('$user_id', '$name', '$faculty', '$program')";
-            } elseif ($user_role == 'supervisor') {
-                $role_query = "INSERT INTO supervisor (user_id, supervisor_name, supervisor_faculty, supervisor_department) 
-                               VALUES ('$user_id', '$name', '$faculty', '$department')";
-            }
-            
-            if (mysqli_query($conn, $role_query)) {
-                $success_message = "User registered successfully!";
-            } else {
-                $error_message = "Error registering user: " . mysqli_error($conn);
-            }
+        // Check if ic_number already exists (exclude NULL values)
+        $check_ic = "SELECT * FROM user WHERE ic_number='$ic_number' AND ic_number IS NOT NULL";
+        $result_ic = mysqli_query($conn, $check_ic);
+        
+        if (mysqli_num_rows($result_user_id) > 0) {
+            $error_message = "User ID already exists!";
+        } elseif (mysqli_num_rows($result_ic) > 0) {
+            $error_message = "IC Number already exists!";
         } else {
-            $error_message = "Error creating user account: " . mysqli_error($conn);
+            // Insert into user table with NULL email and password (to be filled during registration)
+            $user_query = "INSERT INTO user (user_id, ic_number, user_email, user_password, user_role, is_logged_in) 
+                           VALUES ('$user_id', '$ic_number', NULL, NULL, '$user_role', 0)";
+            
+            if (mysqli_query($conn, $user_query)) {
+                $success_message = "User created successfully! User can now register using User ID: $user_id";
+            } else {
+                $error_message = "Error creating user account: " . mysqli_error($conn);
+            }
         }
     }
 }
@@ -71,16 +160,8 @@ if (isset($_GET['delete_user'])) {
     }
 }
 
-// Fetch all users with their details
-$users_query = "
-    SELECT u.*, 
-           s.student_name, s.student_faculty, s.student_program,
-           sup.supervisor_name, sup.supervisor_faculty, sup.supervisor_department
-    FROM user u
-    LEFT JOIN student s ON u.user_id = s.user_id
-    LEFT JOIN supervisor sup ON u.user_id = sup.user_id
-    ORDER BY u.user_number DESC
-";
+// Fetch all users
+$users_query = "SELECT * FROM user ORDER BY user_number DESC";
 $users_result = mysqli_query($conn, $users_query);
 ?>
 
@@ -214,7 +295,26 @@ $users_result = mysqli_query($conn, $users_query);
         .logout-btn {
             position: absolute;
             top: 20px;
+            right: 180px;
+        }
+
+        .download-btn {
+            position: absolute;
+            top: 20px;
             right: 20px;
+            background-color: #28a745;
+            color: white;
+            padding: 10px 15px;
+            border: none;
+            border-radius: 5px;
+            text-decoration: none;
+            font-size: 14px;
+        }
+
+        .download-btn:hover {
+            background-color: #218838;
+            color: white;
+            text-decoration: none;
         }
 
         .section-title {
@@ -231,6 +331,9 @@ $users_result = mysqli_query($conn, $users_query);
         <div class="logout-btn">
             <a href="logout.php" class="btn">Logout</a>
         </div>
+        <div class="download-btn">
+            <a href="?download_unregistered_pdf=1" class="download-btn">📄 Download Report</a>
+        </div>
     </div>
 
     <div class="container">
@@ -244,55 +347,47 @@ $users_result = mysqli_query($conn, $users_query);
 
         <!-- Register New User Section -->
         <div class="card">
-            <h2 class="section-title">Register New User</h2>
+            <h2 class="section-title">Create New User</h2>
+            <p style="color: #666; margin-bottom: 20px;">
+                Create a new user account. The user will complete their registration (email, password, and personal details) using the login page.
+            </p>
             <form method="POST" action="">
                 <div class="form-row">
                     <div class="form-group">
                         <label>User ID:</label>
-                        <input type="text" name="user_id" required>
+                        <input type="text" name="user_id" required placeholder="e.g., S2024001, SUP001">
+                        <small style="color: #666; font-size: 12px;">Unique identifier for the user</small>
                     </div>
                     <div class="form-group">
-                        <label>Email:</label>
-                        <input type="email" name="user_email" required>
+                        <label>IC Number:</label>
+                        <input type="text" name="ic_number" required placeholder="e.g., 950123145678" pattern="\d{12}" maxlength="12" minlength="12">
+                        <small style="color: #666; font-size: 12px;">National identification number (exactly 12 digits)</small>
                     </div>
                 </div>
-
+                
                 <div class="form-row">
                     <div class="form-group">
-                        <label>Password:</label>
-                        <input type="password" name="user_password" required>
-                    </div>
-                    <div class="form-group">
                         <label>Role:</label>
-                        <select name="user_role" required onchange="toggleRoleFields()">
+                        <select name="user_role" required>
                             <option value="">Select Role</option>
                             <option value="student">Student</option>
                             <option value="supervisor">Supervisor</option>
                         </select>
+                        <small style="color: #666; font-size: 12px;">User's role in the system</small>
                     </div>
                 </div>
 
-                <div class="form-group">
-                    <label>Full Name:</label>
-                    <input type="text" name="name" required>
+                <div style="background-color: #e8f4f8; padding: 15px; border-radius: 5px; margin: 15px 0;">
+                    <h4 style="margin: 0 0 10px 0; color: #0066cc;">📋 What happens next:</h4>
+                    <ul style="margin: 0; padding-left: 20px; color: #666;">
+                        <li>User will receive their User ID: <strong>[Generated ID]</strong></li>
+                        <li>User can register on the login page using this User ID</li>
+                        <li>User will set their email, password, and complete their profile</li>
+                        <li>User can then login normally to access their dashboard</li>
+                    </ul>
                 </div>
 
-                <div class="form-row">
-                    <div class="form-group">
-                        <label>Faculty:</label>
-                        <input type="text" name="faculty" required>
-                    </div>
-                    <div class="form-group" id="program-field">
-                        <label>Program:</label>
-                        <input type="text" name="program">
-                    </div>
-                    <div class="form-group" id="department-field" style="display: none;">
-                        <label>Department:</label>
-                        <input type="text" name="department">
-                    </div>
-                </div>
-
-                <button type="submit" name="register_user" class="btn btn-success">Register User</button>
+                <button type="submit" name="register_user" class="btn btn-success">Create User Account</button>
             </form>
         </div>
 
@@ -303,12 +398,11 @@ $users_result = mysqli_query($conn, $users_query);
                 <thead>
                     <tr>
                         <th>User ID</th>
+                        <th>IC Number</th>
                         <th>Email</th>
                         <th>Role</th>
-                        <th>Name</th>
-                        <th>Faculty</th>
-                        <th>Program/Department</th>
-                        <th>Status</th>
+                        <th>Registration Status</th>
+                        <th>Login Status</th>
                         <th>Action</th>
                     </tr>
                 </thead>
@@ -316,7 +410,16 @@ $users_result = mysqli_query($conn, $users_query);
                     <?php while ($user = mysqli_fetch_assoc($users_result)): ?>
                         <tr>
                             <td><?php echo htmlspecialchars($user['user_id']); ?></td>
-                            <td><?php echo htmlspecialchars($user['user_email']); ?></td>
+                            <td><?php echo htmlspecialchars($user['ic_number'] ?? 'N/A'); ?></td>
+                            <td>
+                                <?php 
+                                if (empty($user['user_email'])) {
+                                    echo '<span style="color: #999; font-style: italic;">Not registered</span>';
+                                } else {
+                                    echo htmlspecialchars($user['user_email']);
+                                }
+                                ?>
+                            </td>
                             <td>
                                 <span style="padding: 4px 8px; border-radius: 4px; color: white; font-size: 12px; 
                                     background-color: <?php echo $user['user_role'] == 'student' ? '#28a745' : ($user['user_role'] == 'supervisor' ? '#007bff' : '#dc3545'); ?>">
@@ -324,49 +427,24 @@ $users_result = mysqli_query($conn, $users_query);
                                 </span>
                             </td>
                             <td>
-                                <?php 
-                                if ($user['user_role'] == 'student') {
-                                    echo htmlspecialchars($user['student_name']);
-                                } elseif ($user['user_role'] == 'supervisor') {
-                                    echo htmlspecialchars($user['supervisor_name']);
-                                } else {
-                                    echo 'Admin';
-                                }
-                                ?>
+                                <?php if (empty($user['user_email']) || empty($user['user_password'])): ?>
+                                    <span style="color: #dc3545; font-weight: bold;">⏳ Pending Registration</span>
+                                <?php else: ?>
+                                    <span style="color: #28a745; font-weight: bold;">✅ Completed</span>
+                                <?php endif; ?>
                             </td>
                             <td>
-                                <?php 
-                                if ($user['user_role'] == 'student') {
-                                    echo htmlspecialchars($user['student_faculty']);
-                                } elseif ($user['user_role'] == 'supervisor') {
-                                    echo htmlspecialchars($user['supervisor_faculty']);
-                                } else {
-                                    echo 'System';
-                                }
-                                ?>
-                            </td>
-                            <td>
-                                <?php 
-                                if ($user['user_role'] == 'student') {
-                                    echo htmlspecialchars($user['student_program']);
-                                } elseif ($user['user_role'] == 'supervisor') {
-                                    echo htmlspecialchars($user['supervisor_department']);
-                                } else {
-                                    echo 'Administration';
-                                }
-                                ?>
-                            </td>
-                            <td>
-                                <span style="color: <?php echo $user['is_logged_in'] ? 'green' : 'red'; ?>">
-                                    <?php echo $user['is_logged_in'] ? 'Online' : 'Offline'; ?>
-                                </span>
+                                <?php if ($user['is_logged_in'] == 1): ?>
+                                    <span style="color: #28a745;">🟢 Online</span>
+                                <?php else: ?>
+                                    <span style="color: #6c757d;">⚫ Offline</span>
+                                <?php endif; ?>
                             </td>
                             <td>
                                 <a href="?delete_user=<?php echo $user['user_id']; ?>" 
-                                   class="btn btn-danger" 
-                                   onclick="return confirm('Are you sure you want to delete this user?')"
-                                   style="padding: 5px 10px; font-size: 12px;">
-                                    Delete
+                                   onclick="return confirm('Are you sure you want to delete this user?')" 
+                                   style="color: #dc3545; text-decoration: none;">
+                                    🗑️ Delete
                                 </a>
                             </td>
                         </tr>
@@ -375,30 +453,5 @@ $users_result = mysqli_query($conn, $users_query);
             </table>
         </div>
     </div>
-
-    <script>
-        function toggleRoleFields() {
-            const role = document.querySelector('select[name="user_role"]').value;
-            const programField = document.getElementById('program-field');
-            const departmentField = document.getElementById('department-field');
-            
-            if (role === 'student') {
-                programField.style.display = 'block';
-                departmentField.style.display = 'none';
-                programField.querySelector('input').required = true;
-                departmentField.querySelector('input').required = false;
-            } else if (role === 'supervisor') {
-                programField.style.display = 'none';
-                departmentField.style.display = 'block';
-                programField.querySelector('input').required = false;
-                departmentField.querySelector('input').required = true;
-            } else {
-                programField.style.display = 'none';
-                departmentField.style.display = 'none';
-                programField.querySelector('input').required = false;
-                departmentField.querySelector('input').required = false;
-            }
-        }
-    </script>
 </body>
 </html>
