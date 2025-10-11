@@ -121,6 +121,12 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
             <input type="submit" value="Login">
         </form>
+
+        <div style="margin-top: 20px; text-align: center;">
+            <a href="Admin-login.php" style="color: #001f3f; text-decoration: none; font-size: 14px;">
+                🔐 Admin Login
+            </a>
+        </div>
     </div>
 
     <footer>
