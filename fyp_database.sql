@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: localhost:3306
--- Generation Time: Oct 11, 2025 at 02:20 PM
+-- Generation Time: Oct 11, 2025 at 03:23 PM
 -- Server version: 8.4.3
 -- PHP Version: 8.3.26
 
@@ -64,7 +64,7 @@ CREATE TABLE `supervisor` (
 INSERT INTO `supervisor` (`supervisor_number`, `user_id`, `supervisor_name`, `supervisor_faculty`, `supervisor_department`) VALUES
 (1, 'S1001', 'Dr. Ahmad Zulkifli', 'Faculty of Science and Technology', 'Computer Science Department'),
 (2, 'S1002', 'Dr. Noraini Hassan', 'Faculty of Leadership and Management', 'Islamic Studies Department'),
-(3, '3333333', 'Dr Mamat Khalid', 'cs', 'cs');
+(3, '11111', 'Dr Mamat Khalid', 'cs', 'cs');
 
 -- --------------------------------------------------------
 
@@ -90,7 +90,8 @@ CREATE TABLE `thesis` (
 --
 
 INSERT INTO `thesis` (`thesis_id`, `thesis_title`, `thesis_path`, `student_number`, `supervisor_number`, `thesis_remark`, `submission_date`, `review_status`, `review_date`, `reviewer_remarks`) VALUES
-(3, 'climate change', 'uploads/thesis/22222_1760192182.pdf', 5, 3, '', '2025-10-11 14:16:22', 'revision_required', '2025-10-11 14:18:07', 'gunakan grammarly untuk baiki ayat anda');
+(3, 'climate change', 'uploads/thesis/22222_1760192182.pdf', 5, 3, '', '2025-10-11 14:16:22', 'revision_required', '2025-10-11 14:18:07', 'gunakan grammarly untuk baiki ayat anda'),
+(4, 'climate change (v2)', 'uploads/thesis/22222_1760192883.pdf', 5, 3, 'Resubmission of thesis ID: 3', '2025-10-11 14:28:03', 'approved', '2025-10-11 14:29:31', 'good keep the good work');
 
 -- --------------------------------------------------------
 
@@ -115,9 +116,8 @@ CREATE TABLE `user` (
 INSERT INTO `user` (`user_number`, `user_id`, `user_email`, `user_password`, `user_role`, `is_logged_in`, `ic_number`) VALUES
 (1, 'S1001', 'supervisor1@usim.edu.my', '827ccb0eea8a706c4c34a16891f84e7b', 'supervisor', 1, NULL),
 (2, 'S1002', 'supervisor2@usim.edu.my', 'ab56b4d92b40713acc5af89985d4b786', 'supervisor', 0, NULL),
-(7, '22222', 'norman@gmail.com', 'abc123', 'student', 1, 123456789123),
-(8, '333333', NULL, NULL, 'student', 0, 123456789234),
-(9, '3333333', 'matkhalid@gmail.com', 'abc123', 'supervisor', 0, 123456789456);
+(7, '22222', 'norman@gmail.com', 'abc123', 'student', 0, 123456789123),
+(9, '11111', 'matkhalid@gmail.com', 'abc123', 'supervisor', 0, 123456789456);
 
 --
 -- Indexes for dumped tables
@@ -176,7 +176,7 @@ ALTER TABLE `supervisor`
 -- AUTO_INCREMENT for table `thesis`
 --
 ALTER TABLE `thesis`
-  MODIFY `thesis_id` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=4;
+  MODIFY `thesis_id` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=5;
 
 --
 -- AUTO_INCREMENT for table `user`
