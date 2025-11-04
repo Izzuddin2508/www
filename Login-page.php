@@ -29,8 +29,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                     if (!empty($user_data['user_password'])) {
                         echo "<script>alert('❌ This account is already confirmed. Please login instead.');</script>";
                     } else {
-                        // Update user with password only
-                        $update_query = "UPDATE user SET user_password='$user_password' WHERE user_id='$user_id'";
+                        // Update user with hashed password
+                        $hashed_password = md5($user_password);
+                        $update_query = "UPDATE user SET user_password='$hashed_password' WHERE user_id='$user_id'";
                         
                         if (mysqli_query($conn, $update_query)) {
                             echo "<script>alert('✅ Account confirmed successfully! You can now login.'); window.location.href='Login-page.php';</script>";
@@ -47,11 +48,12 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         // Login process
         $login_input = $_POST['login_input']; // can be ID or Email
         $password = $_POST['password'];
+        $hashed_password = md5($password); // Hash the input password for comparison
 
-        // Query: allow login by user_id or user_email
+        // Query: allow login by user_id or user_email with hashed password
         $query = "SELECT * FROM user 
                   WHERE (user_id='$login_input' OR user_email='$login_input') 
-                  AND user_password='$password'";
+                  AND user_password='$hashed_password'";
 
         $result = mysqli_query($conn, $query);
 
