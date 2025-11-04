@@ -4,59 +4,38 @@ include("Configuration.php");
 
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
     if (isset($_POST['action']) && $_POST['action'] == 'register') {
-        // Registration process
-        $user_id = $_POST['user_id']; // Changed from user_number to user_id
-        $user_email = $_POST['user_email'];
+        // Account confirmation process
+        $user_id = $_POST['user_id'];
+        $ic_number = $_POST['ic_number'];
         $user_password = $_POST['user_password'];
         $confirm_password = $_POST['confirm_password'];
-        $full_name = $_POST['full_name'];
-        $faculty = $_POST['faculty'];
-        $program_or_department = $_POST['program_or_department'];
 
         // Validate passwords match
         if ($user_password !== $confirm_password) {
             echo "<script>alert('❌ Passwords do not match.');</script>";
         } else {
-            // Check if user_id exists and is not already registered
+            // Check if user_id exists and IC number matches
             $check_query = "SELECT * FROM user WHERE user_id='$user_id'";
             $check_result = mysqli_query($conn, $check_query);
 
             if (mysqli_num_rows($check_result) == 1) {
                 $user_data = mysqli_fetch_assoc($check_result);
                 
-                // Check if user already has email and password (already registered)
-                if (!empty($user_data['user_email']) && !empty($user_data['user_password'])) {
-                    echo "<script>alert('❌ This user ID is already registered.');</script>";
+                // Verify IC number matches
+                if ($user_data['ic_number'] != $ic_number) {
+                    echo "<script>alert('❌ IC Number does not match. Please verify your details.');</script>";
                 } else {
-                    // Check if email is already used by another user
-                    $email_check = "SELECT * FROM user WHERE user_email='$user_email' AND user_id != '$user_id'";
-                    $email_result = mysqli_query($conn, $email_check);
-                    
-                    if (mysqli_num_rows($email_result) > 0) {
-                        echo "<script>alert('❌ This email is already registered.');</script>";
+                    // Check if user already has password (already confirmed)
+                    if (!empty($user_data['user_password'])) {
+                        echo "<script>alert('❌ This account is already confirmed. Please login instead.');</script>";
                     } else {
-                        // Update user with email and password
-                        $update_query = "UPDATE user SET user_email='$user_email', user_password='$user_password' WHERE user_id='$user_id'";
+                        // Update user with password only
+                        $update_query = "UPDATE user SET user_password='$user_password' WHERE user_id='$user_id'";
                         
                         if (mysqli_query($conn, $update_query)) {
-                            // Create role-specific record
-                            $user_role = $user_data['user_role'];
-                            
-                            if ($user_role == 'student') {
-                                $role_query = "INSERT INTO student (user_id, student_name, student_faculty, student_program) 
-                                               VALUES ('$user_id', '$full_name', '$faculty', '$program_or_department')";
-                            } elseif ($user_role == 'supervisor') {
-                                $role_query = "INSERT INTO supervisor (user_id, supervisor_name, supervisor_faculty, supervisor_department) 
-                                               VALUES ('$user_id', '$full_name', '$faculty', '$program_or_department')";
-                            }
-                            
-                            if (mysqli_query($conn, $role_query)) {
-                                echo "<script>alert('✅ Registration successful! You can now login.'); window.location.href='Login-page.php';</script>";
-                            } else {
-                                echo "<script>alert('❌ Registration failed. Please try again.');</script>";
-                            }
+                            echo "<script>alert('✅ Account confirmed successfully! You can now login.'); window.location.href='Login-page.php';</script>";
                         } else {
-                            echo "<script>alert('❌ Registration failed. Please try again.');</script>";
+                            echo "<script>alert('❌ Confirmation failed. Please try again.');</script>";
                         }
                     }
                 }
@@ -505,10 +484,15 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 </form>
             </div>
 
-            <!-- Register Form -->
+            <!-- Register Form (Account Confirmation) -->
             <div id="registerForm" class="form-section">
                 <form method="POST" action="" id="registerFormSubmit">
                     <input type="hidden" name="action" value="register">
+                    
+                    <div class="info-text" style="margin-bottom: 20px; background: #e8f4f8; border-left-color: #667eea;">
+                        📋 <strong>Account Confirmation</strong><br>
+                        Confirm your account by setting a password. Your account details have been created by the admin.
+                    </div>
                     
                     <div class="form-group">
                         <label for="user_id">User ID</label>
@@ -516,51 +500,27 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                                id="user_id" 
                                name="user_id" 
                                class="form-control" 
-                               placeholder="e.g., S2024001"
+                               placeholder="e.g., S2024001, SUP001"
                                required>
                         <div class="info-text">
-                            💡 Your User ID must be provided by the admin
+                            💡 Your User ID is provided by the admin
                         </div>
                     </div>
 
                     <div class="form-group">
-                        <label for="full_name">Full Name</label>
+                        <label for="ic_number">IC Number</label>
                         <input type="text" 
-                               id="full_name" 
-                               name="full_name" 
+                               id="ic_number" 
+                               name="ic_number" 
                                class="form-control" 
-                               placeholder="Enter your full name"
+                               placeholder="e.g., 950123145678"
+                               pattern="\d{12}"
+                               maxlength="12"
+                               minlength="12"
                                required>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="user_email">Email Address</label>
-                        <input type="email" 
-                               id="user_email" 
-                               name="user_email" 
-                               class="form-control" 
-                               placeholder="Enter your email address"
-                               required>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="faculty">Faculty</label>
-                        <input type="text" 
-                               id="faculty" 
-                               name="faculty" 
-                               class="form-control" 
-                               placeholder="Enter your faculty"
-                               required>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="program_or_department">Program / Department</label>
-                        <input type="text" 
-                               id="program_or_department" 
-                               name="program_or_department" 
-                               class="form-control" 
-                               placeholder="Program (students) or Department (supervisors)"
-                               required>
+                        <div class="info-text">
+                            🔐 Enter your 12-digit IC Number for verification
+                        </div>
                     </div>
 
                     <div class="form-group">
@@ -585,12 +545,12 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                     </div>
 
                     <button type="submit" class="btn" id="registerSubmitBtn">
-                        Create Account
+                        Confirm Account
                     </button>
 
                     <div class="info-text">
-                        📋 Contact admin if you don't have a User ID<br>
-                        🔒 Password must be at least 6 characters
+                        🔒 Password must be at least 6 characters<br>
+                        📞 Contact admin if you don't have your User ID or IC Number
                     </div>
                 </form>
             </div>
@@ -643,7 +603,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
         document.getElementById('registerFormSubmit').addEventListener('submit', function() {
             const btn = document.getElementById('registerSubmitBtn');
-            btn.innerHTML = '<div class="loading"></div> Creating Account...';
+            btn.innerHTML = '<div class="loading"></div> Confirming Account...';
             btn.disabled = true;
         });
 
