@@ -153,19 +153,24 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['change_password'])) {
     $new_password = $_POST['new_password'];
     $confirm_password = $_POST['confirm_password'];
     
+    // Hash the current password for comparison
+    $hashed_current_password = md5($current_password);
+    
     // Verify current password
     $verify_query = "SELECT user_password FROM user WHERE user_id='$user_id'";
     $verify_result = mysqli_query($conn, $verify_query);
     $password_data = mysqli_fetch_assoc($verify_result);
     
-    if ($password_data['user_password'] !== $current_password) {
+    if ($password_data['user_password'] !== $hashed_current_password) {
         $profile_message = '<div style="color: red; padding: 10px; background: #f8d7da; border: 1px solid #f5c6cb; border-radius: 5px; margin-bottom: 15px;">Current password is incorrect!</div>';
     } elseif ($new_password !== $confirm_password) {
         $profile_message = '<div style="color: red; padding: 10px; background: #f8d7da; border: 1px solid #f5c6cb; border-radius: 5px; margin-bottom: 15px;">New passwords do not match!</div>';
     } elseif (strlen($new_password) < 6) {
         $profile_message = '<div style="color: red; padding: 10px; background: #f8d7da; border: 1px solid #f5c6cb; border-radius: 5px; margin-bottom: 15px;">Password must be at least 6 characters long!</div>';
     } else {
-        $update_password = "UPDATE user SET user_password='$new_password' WHERE user_id='$user_id'";
+        // Hash the new password before saving
+        $hashed_new_password = md5($new_password);
+        $update_password = "UPDATE user SET user_password='$hashed_new_password' WHERE user_id='$user_id'";
         if (mysqli_query($conn, $update_password)) {
             $profile_message = '<div style="color: green; padding: 10px; background: #d4edda; border: 1px solid #c3e6cb; border-radius: 5px; margin-bottom: 15px;">Password changed successfully!</div>';
         } else {

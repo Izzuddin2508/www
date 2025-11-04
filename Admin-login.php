@@ -3,13 +3,14 @@ session_start();
 
 // Hardcoded admin credentials
 $admin_username = "admin";
-$admin_password = "admin123";
+$admin_password_hash = "0192023a7bbd73250516f069df18b500"; // MD5 hash of "admin123"
 
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
     $username = $_POST['username'];
     $password = $_POST['password'];
+    $password_hash = md5($password); // Hash the input password
 
-    if ($username === $admin_username && $password === $admin_password) {
+    if ($username === $admin_username && $password_hash === $admin_password_hash) {
         // Set admin session
         $_SESSION['admin_logged_in'] = true;
         $_SESSION['admin_username'] = $username;
