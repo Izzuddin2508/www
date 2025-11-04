@@ -50,8 +50,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['update_user_role'])) {
 
 // Handle PDF download for unregistered users
 if (isset($_GET['download_unregistered_pdf'])) {
-    // Get unregistered users
-    $unregistered_query = "SELECT user_id, ic_number, user_role FROM user WHERE user_email IS NULL OR user_password IS NULL OR user_email = '' OR user_password = '' ORDER BY user_role, user_id";
+    // Get unregistered users (users who haven't confirmed with password)
+    $unregistered_query = "SELECT user_id, ic_number, user_role FROM user WHERE user_password IS NULL OR user_password = '' ORDER BY user_role, user_id";
     $unregistered_result = mysqli_query($conn, $unregistered_query);
     
     // Create formatted content
@@ -149,6 +149,10 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['register_user'])) {
     $user_id = $_POST['user_id'];
     $ic_number = $_POST['ic_number'];
     $user_role = $_POST['user_role'];
+    $full_name = $_POST['full_name'];
+    $user_email = $_POST['user_email'];
+    $faculty = $_POST['faculty'];
+    $program_or_department = $_POST['program_or_department'];
 
     // Validate IC number format (should be 12 digits)
     if (!preg_match('/^\d{12}$/', $ic_number)) {
@@ -162,17 +166,38 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['register_user'])) {
         $check_ic = "SELECT * FROM user WHERE ic_number='$ic_number' AND ic_number IS NOT NULL";
         $result_ic = mysqli_query($conn, $check_ic);
         
+        // Check if email already exists
+        $check_email = "SELECT * FROM user WHERE user_email='$user_email' AND user_email IS NOT NULL AND user_email != ''";
+        $result_email = mysqli_query($conn, $check_email);
+        
         if (mysqli_num_rows($result_user_id) > 0) {
             $error_message = "User ID already exists!";
         } elseif (mysqli_num_rows($result_ic) > 0) {
             $error_message = "IC Number already exists!";
+        } elseif (mysqli_num_rows($result_email) > 0) {
+            $error_message = "Email already exists!";
         } else {
-            // Insert into user table with NULL email and password (to be filled during registration)
+            // Insert into user table with email set, password NULL (to be set during confirmation)
             $user_query = "INSERT INTO user (user_id, ic_number, user_email, user_password, user_role, is_logged_in) 
-                           VALUES ('$user_id', '$ic_number', NULL, NULL, '$user_role', 0)";
+                           VALUES ('$user_id', '$ic_number', '$user_email', NULL, '$user_role', 0)";
             
             if (mysqli_query($conn, $user_query)) {
-                $success_message = "User created successfully! User can now register using User ID: $user_id";
+                // Create role-specific record immediately with all details
+                if ($user_role == 'student') {
+                    $role_query = "INSERT INTO student (user_id, student_name, student_faculty, student_program) 
+                                   VALUES ('$user_id', '$full_name', '$faculty', '$program_or_department')";
+                } elseif ($user_role == 'supervisor') {
+                    $role_query = "INSERT INTO supervisor (user_id, supervisor_name, supervisor_faculty, supervisor_department) 
+                                   VALUES ('$user_id', '$full_name', '$faculty', '$program_or_department')";
+                }
+                
+                if (isset($role_query) && mysqli_query($conn, $role_query)) {
+                    $success_message = "User created successfully! User can now confirm their account by setting a password using User ID: $user_id and IC Number.";
+                } else {
+                    // Rollback user creation if role-specific record fails
+                    mysqli_query($conn, "DELETE FROM user WHERE user_id='$user_id'");
+                    $error_message = "Error creating user account: " . mysqli_error($conn);
+                }
             } else {
                 $error_message = "Error creating user account: " . mysqli_error($conn);
             }
@@ -208,7 +233,7 @@ $stats_query = "
         (SELECT COUNT(*) FROM thesis) as total_thesis,
         (SELECT COUNT(*) FROM thesis WHERE review_status = 'pending') as pending_thesis,
         (SELECT COUNT(*) FROM thesis WHERE review_status = 'approved') as approved_thesis,
-        (SELECT COUNT(*) FROM user WHERE user_email IS NULL OR user_password IS NULL OR user_email = '' OR user_password = '') as unregistered_users
+        (SELECT COUNT(*) FROM user WHERE user_password IS NULL OR user_password = '') as unregistered_users
 ";
 $stats_result = mysqli_query($conn, $stats_query);
 $stats = mysqli_fetch_assoc($stats_result);
@@ -795,7 +820,7 @@ $supervisor_dropdown_result = mysqli_query($conn, $supervisor_dropdown_query);
                 </div>
                 <div class="card-body">
                     <p style="color: #6c757d; margin-bottom: 20px;">
-                        Create a new user account. The user will complete their registration (email, password, and personal details) using the login page.
+                        Create a new user account with all details. The user will only need to confirm their account by setting a password using their User ID and IC Number.
                     </p>
                     <form method="POST" action="">
                         <div class="form-row">
@@ -811,21 +836,48 @@ $supervisor_dropdown_result = mysqli_query($conn, $supervisor_dropdown_query);
                             </div>
                             <div class="form-group">
                                 <label>Role:</label>
-                                <select name="user_role" required>
+                                <select name="user_role" id="user_role" required onchange="updateProgramLabel()">
                                     <option value="">Select Role</option>
                                     <option value="student">Student</option>
                                     <option value="supervisor">Supervisor</option>
                                 </select>
                             </div>
                         </div>
+                        
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label>Full Name:</label>
+                                <input type="text" name="full_name" required placeholder="Enter full name">
+                                <small style="color: #6c757d; font-size: 12px;">Full name of the user</small>
+                            </div>
+                            <div class="form-group">
+                                <label>Email Address:</label>
+                                <input type="email" name="user_email" required placeholder="e.g., user@usim.edu.my">
+                                <small style="color: #6c757d; font-size: 12px;">User's email address</small>
+                            </div>
+                            <div class="form-group">
+                                <label>Faculty:</label>
+                                <input type="text" name="faculty" required placeholder="e.g., Faculty of Science and Technology">
+                                <small style="color: #6c757d; font-size: 12px;">User's faculty</small>
+                            </div>
+                        </div>
+                        
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label id="program_label">Program / Department:</label>
+                                <input type="text" name="program_or_department" required placeholder="Program (students) or Department (supervisors)" id="program_input">
+                                <small style="color: #6c757d; font-size: 12px;" id="program_hint">Program for students or Department for supervisors</small>
+                            </div>
+                        </div>
 
                         <div class="info-box">
                             <h4 style="margin: 0 0 10px 0; color: #17a2b8;">📋 What happens next:</h4>
                             <ul style="margin: 0; padding-left: 20px; color: #6c757d;">
-                                <li>User will receive their User ID: <strong>[Generated ID]</strong></li>
-                                <li>User can register on the login page using this User ID</li>
-                                <li>User will set their email, password, and complete their profile</li>
-                                <li>User can then login normally to access their dashboard</li>
+                                <li>User account will be created with all details</li>
+                                <li>User will receive their User ID and IC Number</li>
+                                <li>User must confirm account by setting password on login page</li>
+                                <li>User enters: User ID, IC Number, Password to confirm</li>
+                                <li>After confirmation, user can login normally</li>
                             </ul>
                         </div>
 
@@ -876,10 +928,10 @@ $supervisor_dropdown_result = mysqli_query($conn, $supervisor_dropdown_query);
                                             </span>
                                         </td>
                                         <td>
-                                            <?php if (empty($user['user_email']) || empty($user['user_password'])): ?>
-                                                <span class="status-badge status-pending">Pending</span>
+                                            <?php if (empty($user['user_password'])): ?>
+                                                <span class="status-badge status-pending">Pending Confirmation</span>
                                             <?php else: ?>
-                                                <span class="status-badge status-approved">Completed</span>
+                                                <span class="status-badge status-approved">Confirmed</span>
                                             <?php endif; ?>
                                         </td>
                                         <td>
@@ -1216,6 +1268,28 @@ $supervisor_dropdown_result = mysqli_query($conn, $supervisor_dropdown_query);
                     modal.style.display = 'none';
                 }
             });
+        }
+
+        // Update program label based on role
+        function updateProgramLabel() {
+            const role = document.getElementById('user_role').value;
+            const label = document.getElementById('program_label');
+            const input = document.getElementById('program_input');
+            const hint = document.getElementById('program_hint');
+            
+            if (role === 'student') {
+                label.textContent = 'Program:';
+                input.placeholder = 'e.g., Computer Science';
+                hint.textContent = 'Student\'s program';
+            } else if (role === 'supervisor') {
+                label.textContent = 'Department:';
+                input.placeholder = 'e.g., Computer Science Department';
+                hint.textContent = 'Supervisor\'s department';
+            } else {
+                label.textContent = 'Program / Department:';
+                input.placeholder = 'Program (students) or Department (supervisors)';
+                hint.textContent = 'Program for students or Department for supervisors';
+            }
         }
     </script>
 </body>
