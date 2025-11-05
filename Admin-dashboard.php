@@ -857,7 +857,18 @@ $supervisor_dropdown_result = mysqli_query($conn, $supervisor_dropdown_query);
                             </div>
                             <div class="form-group">
                                 <label>Faculty:</label>
-                                <input type="text" name="faculty" required placeholder="e.g., Faculty of Science and Technology">
+                                <select name="faculty" id="faculty_select" required onchange="filterPrograms()">
+                                    <option value="">Select faculty</option>
+                                    <option value="Faculty of Quranic and Sunnah Studies">Faculty of Quranic and Sunnah Studies</option>
+                                    <option value="Faculty of Leadership and Management">Faculty of Leadership and Management</option>
+                                    <option value="Faculty of Syariah and Law">Faculty of Syariah and Law</option>
+                                    <option value="Faculty of Economics and Muamalat">Faculty of Economics and Muamalat</option>
+                                    <option value="Faculty of Science and Technology">Faculty of Science and Technology</option>
+                                    <option value="Faculty of Medicine and Health Sciences">Faculty of Medicine and Health Sciences</option>
+                                    <option value="Faculty of Major Language Studies">Faculty of Major Language Studies</option>
+                                    <option value="Faculty of Dentistry">Faculty of Dentistry</option>
+                                    <option value="Faculty of Engineering and Built Environment">Faculty of Engineering and Built Environment</option>
+                                </select>
                                 <small style="color: #6c757d; font-size: 12px;">User's faculty</small>
                             </div>
                         </div>
@@ -865,7 +876,73 @@ $supervisor_dropdown_result = mysqli_query($conn, $supervisor_dropdown_query);
                         <div class="form-row">
                             <div class="form-group">
                                 <label id="program_label">Program / Department:</label>
-                                <input type="text" name="program_or_department" required placeholder="Program (students) or Department (supervisors)" id="program_input">
+                                <select name="program_or_department" id="program_input" required>
+                                    <option value="">Select program or department</option>
+                                    <!-- Programs will be filtered by faculty via JavaScript -->
+                                    <option value="Bachelor of Qiraat Studies with Honours" data-faculty="Faculty of Quranic and Sunnah Studies">Bachelor of Qiraat Studies with Honours</option>
+                                    <option value="Bachelor of Quranic and Sunnah Studies with Honours" data-faculty="Faculty of Quranic and Sunnah Studies">Bachelor of Quranic and Sunnah Studies with Honours</option>
+                                    <option value="Bachelor of Quranic Studies with Multimedia with Honours" data-faculty="Faculty of Quranic and Sunnah Studies">Bachelor of Quranic Studies with Multimedia with Honours</option>
+                                    <option value="Bachelor of Sunnah Studies with Information Management with Honours" data-faculty="Faculty of Quranic and Sunnah Studies">Bachelor of Sunnah Studies with Information Management with Honours</option>
+                                    
+                                    <option value="Bachelor in New Media Communications with Honours" data-faculty="Faculty of Leadership and Management">Bachelor in New Media Communications with Honours</option>
+                                    <option value="Bachelor of Akidah and Religion Studies with Honours" data-faculty="Faculty of Leadership and Management">Bachelor of Akidah and Religion Studies with Honours</option>
+                                    <option value="Bachelor of Communication with Honours" data-faculty="Faculty of Leadership and Management">Bachelor of Communication with Honours</option>
+                                    <option value="Bachelor of Counselling with Honours" data-faculty="Faculty of Leadership and Management">Bachelor of Counselling with Honours</option>
+                                    <option value="Bachelor of Da'wah and Islamic Management with Honours" data-faculty="Faculty of Leadership and Management">Bachelor of Da'wah and Islamic Management with Honours</option>
+                                    <option value="Bachelor of Management with Tourism (Honours)" data-faculty="Faculty of Leadership and Management">Bachelor of Management with Tourism (Honours)</option>
+                                    <option value="Bachelor of Management with Tourism (Honours) (Mode 3U1I)" data-faculty="Faculty of Leadership and Management">Bachelor of Management with Tourism (Honours) (Mode 3U1I)</option>
+                                    
+                                    <option value="Bachelor of Fiqh and Fatwa with Honours" data-faculty="Faculty of Syariah and Law">Bachelor of Fiqh and Fatwa with Honours</option>
+                                    <option value="Bachelor of Laws and Syariah with Honours - (LLB and Shariah) (Hons.)" data-faculty="Faculty of Syariah and Law">Bachelor of Laws and Syariah with Honours - (LLB and Shariah) (Hons.)</option>
+                                    <option value="Bachelor of Syariah (Halal Industry) with Honours" data-faculty="Faculty of Syariah and Law">Bachelor of Syariah (Halal Industry) with Honours</option>
+                                    
+                                    <option value="Bachelor of Accounting with Honours" data-faculty="Faculty of Economics and Muamalat">Bachelor of Accounting with Honours</option>
+                                    <option value="Bachelor of Corporate Administration with Honours" data-faculty="Faculty of Economics and Muamalat">Bachelor of Corporate Administration with Honours</option>
+                                    <option value="Bachelor of Islamic Banking and Finance with Honours" data-faculty="Faculty of Economics and Muamalat">Bachelor of Islamic Banking and Finance with Honours</option>
+                                    <option value="Bachelor of Marketing (Financial Services) with Honours" data-faculty="Faculty of Economics and Muamalat">Bachelor of Marketing (Financial Services) with Honours</option>
+                                    <option value="Bachelor of Muamalat Administrations with Honours" data-faculty="Faculty of Economics and Muamalat">Bachelor of Muamalat Administrations with Honours</option>
+                                    
+                                    <option value="Bachelor of Computer Science with Honours (Information Security and Assurance)" data-faculty="Faculty of Science and Technology">Bachelor of Computer Science with Honours (Information Security and Assurance)</option>
+                                    <option value="Bachelor of Health Industry Technology with Honours" data-faculty="Faculty of Science and Technology">Bachelor of Health Industry Technology with Honours</option>
+                                    <option value="Bachelor of Science with Honours (Actuarial Science and Risk Management)" data-faculty="Faculty of Science and Technology">Bachelor of Science with Honours (Actuarial Science and Risk Management)</option>
+                                    <option value="Bachelor of Science with Honours (Applied Physics)" data-faculty="Faculty of Science and Technology">Bachelor of Science with Honours (Applied Physics)</option>
+                                    <option value="Bachelor of Science with Honours (Financial Mathematics)" data-faculty="Faculty of Science and Technology">Bachelor of Science with Honours (Financial Mathematics)</option>
+                                    <option value="Bachelor of Science with Honours (Food Biotechnology)" data-faculty="Faculty of Science and Technology">Bachelor of Science with Honours (Food Biotechnology)</option>
+                                    <option value="Bachelor of Science with Honours (Industrial Chemical Technology)" data-faculty="Faculty of Science and Technology">Bachelor of Science with Honours (Industrial Chemical Technology)</option>
+                                    
+                                    <option value="Bachelor of Medicine and Surgery (MBBS)" data-faculty="Faculty of Medicine and Health Sciences">Bachelor of Medicine and Surgery (MBBS)</option>
+                                    <option value="Bachelor of Arabic Language and Islamic Literature with Honours" data-faculty="Faculty of Medicine and Health Sciences">Bachelor of Arabic Language and Islamic Literature with Honours</option>
+                                    
+                                    <option value="Bachelor of Arabic Language and Islamic Literature with Honours" data-faculty="Faculty of Major Language Studies">Bachelor of Arabic Language and Islamic Literature with Honours</option>
+                                    <option value="Bachelor of Arabic Language with Communication (Honours)" data-faculty="Faculty of Major Language Studies">Bachelor of Arabic Language with Communication (Honours)</option>
+                                    <option value="Bachelor of Education (Islamic Education) with Honours" data-faculty="Faculty of Major Language Studies">Bachelor of Education (Islamic Education) with Honours</option>
+                                    <option value="Bachelor of English Language with Commerce (Honours)" data-faculty="Faculty of Major Language Studies">Bachelor of English Language with Commerce (Honours)</option>
+                                    
+                                    <option value="Bachelor of Dental Surgery (BDS)" data-faculty="Faculty of Dentistry">Bachelor of Dental Surgery (BDS)</option>
+                                    
+                                    <option value="Bachelor of Electrical Engineering with Honours" data-faculty="Faculty of Engineering and Built Environment">Bachelor of Electrical Engineering with Honours</option>
+                                    <option value="Bachelor of Electronic Engineering with Honours" data-faculty="Faculty of Engineering and Built Environment">Bachelor of Electronic Engineering with Honours</option>
+                                    <option value="Bachelor of Science in Architecture with Honours" data-faculty="Faculty of Engineering and Built Environment">Bachelor of Science in Architecture with Honours</option>
+                                    
+                                    <!-- Department options for supervisors -->
+                                    <option value="Computer Science Department" data-faculty="supervisor" class="supervisor-option">Computer Science Department</option>
+                                    <option value="Islamic Studies Department" data-faculty="supervisor" class="supervisor-option">Islamic Studies Department</option>
+                                    <option value="Management Department" data-faculty="supervisor" class="supervisor-option">Management Department</option>
+                                    <option value="Law Department" data-faculty="supervisor" class="supervisor-option">Law Department</option>
+                                    <option value="Economics Department" data-faculty="supervisor" class="supervisor-option">Economics Department</option>
+                                    <option value="Finance Department" data-faculty="supervisor" class="supervisor-option">Finance Department</option>
+                                    <option value="Physics Department" data-faculty="supervisor" class="supervisor-option">Physics Department</option>
+                                    <option value="Chemistry Department" data-faculty="supervisor" class="supervisor-option">Chemistry Department</option>
+                                    <option value="Mathematics Department" data-faculty="supervisor" class="supervisor-option">Mathematics Department</option>
+                                    <option value="Biotechnology Department" data-faculty="supervisor" class="supervisor-option">Biotechnology Department</option>
+                                    <option value="Medicine Department" data-faculty="supervisor" class="supervisor-option">Medicine Department</option>
+                                    <option value="Health Sciences Department" data-faculty="supervisor" class="supervisor-option">Health Sciences Department</option>
+                                    <option value="Arabic Language Department" data-faculty="supervisor" class="supervisor-option">Arabic Language Department</option>
+                                    <option value="English Language Department" data-faculty="supervisor" class="supervisor-option">English Language Department</option>
+                                    <option value="Dentistry Department" data-faculty="supervisor" class="supervisor-option">Dentistry Department</option>
+                                    <option value="Engineering Department" data-faculty="supervisor" class="supervisor-option">Engineering Department</option>
+                                    <option value="Architecture Department" data-faculty="supervisor" class="supervisor-option">Architecture Department</option>
+                                </select>
                                 <small style="color: #6c757d; font-size: 12px;" id="program_hint">Program for students or Department for supervisors</small>
                             </div>
                         </div>
@@ -1274,23 +1351,96 @@ $supervisor_dropdown_result = mysqli_query($conn, $supervisor_dropdown_query);
         function updateProgramLabel() {
             const role = document.getElementById('user_role').value;
             const label = document.getElementById('program_label');
-            const input = document.getElementById('program_input');
+            const select = document.getElementById('program_input');
             const hint = document.getElementById('program_hint');
+            
+            // Get all program and department options
+            const programOptions = select.querySelectorAll('option[data-faculty]');
+            const supervisorOptions = select.querySelectorAll('.supervisor-option');
             
             if (role === 'student') {
                 label.textContent = 'Program:';
-                input.placeholder = 'e.g., Computer Science';
                 hint.textContent = 'Student\'s program';
+                // Show all program options, hide supervisor options
+                programOptions.forEach(option => {
+                    if (!option.classList.contains('supervisor-option')) {
+                        option.style.display = '';
+                    }
+                });
+                supervisorOptions.forEach(option => option.style.display = 'none');
+                // Reset selection and filter
+                select.value = '';
+                filterPrograms();
             } else if (role === 'supervisor') {
                 label.textContent = 'Department:';
-                input.placeholder = 'e.g., Computer Science Department';
                 hint.textContent = 'Supervisor\'s department';
+                // Show supervisor options, hide program options
+                programOptions.forEach(option => {
+                    if (!option.classList.contains('supervisor-option')) {
+                        option.style.display = 'none';
+                    }
+                });
+                supervisorOptions.forEach(option => option.style.display = '');
+                // Reset selection
+                select.value = '';
             } else {
                 label.textContent = 'Program / Department:';
-                input.placeholder = 'Program (students) or Department (supervisors)';
                 hint.textContent = 'Program for students or Department for supervisors';
+                // Show all options
+                programOptions.forEach(option => option.style.display = '');
+                supervisorOptions.forEach(option => option.style.display = '');
+                // Reset selection
+                select.value = '';
             }
         }
+
+        // Filter programs based on selected faculty
+        function filterPrograms() {
+            const role = document.getElementById('user_role').value;
+            const faculty = document.getElementById('faculty_select').value;
+            const select = document.getElementById('program_input');
+            const programOptions = select.querySelectorAll('option[data-faculty]');
+            
+            // If supervisor role, show all department options regardless of faculty
+            if (role === 'supervisor') {
+                programOptions.forEach(option => {
+                    if (option.classList.contains('supervisor-option')) {
+                        option.style.display = '';
+                    } else {
+                        option.style.display = 'none';
+                    }
+                });
+                return;
+            }
+            
+            // If student role, filter programs by faculty
+            if (role === 'student') {
+                programOptions.forEach(option => {
+                    if (option.classList.contains('supervisor-option')) {
+                        option.style.display = 'none';
+                    } else {
+                        // Show option if faculty matches or if no faculty selected (show all)
+                        if (faculty === '' || option.getAttribute('data-faculty') === faculty) {
+                            option.style.display = '';
+                        } else {
+                            option.style.display = 'none';
+                        }
+                    }
+                });
+                // Reset selection if current value is not visible
+                const selectedOption = select.options[select.selectedIndex];
+                if (selectedOption && selectedOption.style.display === 'none') {
+                    select.value = '';
+                }
+            }
+        }
+
+        // Initialize on page load
+        document.addEventListener('DOMContentLoaded', function() {
+            // Hide supervisor options initially
+            const supervisorOptions = document.querySelectorAll('.supervisor-option');
+            supervisorOptions.forEach(option => option.style.display = 'none');
+        });
     </script>
 </body>
 </html>
