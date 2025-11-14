@@ -440,7 +440,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             <!-- Header Section -->
             <div class="header">
                 <img src="img/Logo-usim.png" alt="USIM Logo" class="logo">
-                <h1>eThesis System</h1>
+                <h1>eThesis Systems</h1>
                 <p>Digital Thesis Management Platform</p>
             </div>
 

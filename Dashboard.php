@@ -855,7 +855,7 @@ if (mysqli_num_rows($result) > 0) {
                         <div class="card-body">
                             <?php echo $submission_message; ?>
                             
-                            <form method="POST" action="" enctype="multipart/form-data">
+                            <form method="POST" action="" enctype="multipart/form-data" id="thesisForm">
                                 <div class="form-group">
                                     <label for="thesis_title">Thesis Title:</label>
                                     <input type="text" id="thesis_title" name="thesis_title" class="form-control" 
@@ -867,8 +867,31 @@ if (mysqli_num_rows($result) > 0) {
                                 <div class="form-group">
                                     <label for="thesis_file">Thesis File:</label>
                                     <input type="file" id="thesis_file" name="thesis_file" class="form-control" 
-                                           accept=".pdf,.doc,.docx" required>
+                                           accept=".pdf,.doc,.docx" required onchange="handleFileChange()">
                                     <small style="color: #666;">Accepted formats: PDF, DOC, DOCX (Max size: 10MB)</small>
+                                    
+                                    <div style="background: #e9f7fe; padding: 10px; border-radius: 5px; margin-top: 10px; font-size: 12px;">
+                                        <strong>🤖 Automatic AI Similarity Check:</strong>
+                                        <ul style="margin: 5px 0; padding-left: 20px;">
+                                            <li>Similarity check runs automatically when you select a file</li>
+                                            <li>Uses advanced AI to analyze your thesis content</li>
+                                            <li>Shows similarity percentage with existing submissions</li>
+                                            <li>This check is for reference only - you can always submit</li>
+                                        </ul>
+                                    </div>
+                                </div>
+
+                                <!-- Similarity Results -->
+                                <div id="similarityResults" style="display: none; margin: 20px 0;">
+                                    <div id="similarityContent"></div>
+                                </div>
+
+                                <!-- Loading Indicator -->
+                                <div id="loadingIndicator" style="display: none; text-align: center; margin: 20px 0;">
+                                    <div style="color: #007bff;">
+                                        <i class="fa fa-spinner fa-spin" style="font-size: 20px;"></i>
+                                        <p style="margin-top: 10px;">Checking similarity automatically... Please wait.</p>
+                                    </div>
                                 </div>
                                 
                                 <?php if ($needs_resubmission): ?>
@@ -876,9 +899,10 @@ if (mysqli_num_rows($result) > 0) {
                                 <input type="hidden" name="original_thesis_id" value="<?php echo $latest_submission['thesis_id']; ?>">
                                 <?php endif; ?>
                                 
-                                <button type="submit" name="submit_thesis" class="btn btn-primary">
+                                <button type="submit" name="submit_thesis" id="submitBtn" class="btn btn-primary" disabled>
                                     <?php echo $needs_resubmission ? '📝 Submit Revised Thesis' : '📤 Submit Thesis'; ?>
                                 </button>
+                                <small id="submitHint" style="color: #666; margin-left: 10px;">Please select a file to begin automatic similarity check</small>
                             </form>
                         </div>
                     </div>
@@ -2297,6 +2321,131 @@ if (mysqli_num_rows($result) > 0) {
             <p>© 2025 Universiti Sains Islam Malaysia - eThesis System</p>
         </footer>
     </div>
+
+    <script>
+        let similarityChecked = false;
+        let canSubmit = false;
+
+        function handleFileChange() {
+            // Reset similarity check when file changes
+            similarityChecked = false;
+            canSubmit = false;
+            document.getElementById('submitBtn').disabled = true;
+            document.getElementById('submitHint').textContent = 'Checking similarity automatically...';
+            document.getElementById('submitHint').style.color = '#007bff';
+            document.getElementById('similarityResults').style.display = 'none';
+            
+            // Automatically check similarity when file is selected
+            const fileInput = document.getElementById('thesis_file');
+            if (fileInput.files.length > 0) {
+                setTimeout(() => {
+                    checkSimilarity();
+                }, 500); // Small delay to ensure file is properly loaded
+            }
+        }
+
+        async function checkSimilarity() {
+            const fileInput = document.getElementById('thesis_file');
+            const file = fileInput.files[0];
+            
+            if (!file) {
+                document.getElementById('submitHint').textContent = 'Please select a file first';
+                document.getElementById('submitHint').style.color = 'red';
+                return;
+            }
+
+            // Show loading indicator
+            document.getElementById('loadingIndicator').style.display = 'block';
+            document.getElementById('similarityResults').style.display = 'none';
+            document.getElementById('submitBtn').disabled = true;
+            document.getElementById('submitHint').textContent = 'Analyzing your thesis with AI...';
+            document.getElementById('submitHint').style.color = '#007bff';
+
+            const formData = new FormData();
+            formData.append('file', file);
+
+            try {
+                const response = await fetch('similarity_checker.php', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const result = await response.json();
+
+                if (response.ok) {
+                    displaySimilarityResults(result);
+                    similarityChecked = true;
+                    canSubmit = true; // Always allow submission now
+                    
+                    // Always enable submit button
+                    document.getElementById('submitBtn').disabled = false;
+                    document.getElementById('submitHint').textContent = 'Similarity check complete - Ready to submit!';
+                    document.getElementById('submitHint').style.color = 'green';
+                } else {
+                    throw new Error(result.error || 'Failed to check similarity');
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                // Even if similarity check fails, allow submission
+                document.getElementById('submitBtn').disabled = false;
+                document.getElementById('submitHint').textContent = 'Similarity check failed, but you can still submit';
+                document.getElementById('submitHint').style.color = 'orange';
+                
+                // Show error message
+                const resultsDiv = document.getElementById('similarityResults');
+                const contentDiv = document.getElementById('similarityContent');
+                contentDiv.innerHTML = `
+                    <div style="background: #fff3cd; border: 1px solid #ffeaa7; padding: 15px; border-radius: 5px; color: #856404;">
+                        <h5>⚠️ Similarity Check Unavailable</h5>
+                        <p>Unable to check similarity: ${error.message}</p>
+                        <p>You can still proceed with your submission.</p>
+                    </div>
+                `;
+                resultsDiv.style.display = 'block';
+            } finally {
+                document.getElementById('loadingIndicator').style.display = 'none';
+            }
+        }
+
+        function displaySimilarityResults(result) {
+            const resultsDiv = document.getElementById('similarityResults');
+            const contentDiv = document.getElementById('similarityContent');
+            
+            // Always use success styling since we always allow submission
+            let bgColor = '#d4edda';
+            let borderColor = '#c3e6cb';
+            let textColor = '#155724';
+            
+            let html = `
+                <div style="background: ${bgColor}; border: 1px solid ${borderColor}; padding: 15px; border-radius: 5px; color: ${textColor};">
+                    <h5 style="margin-bottom: 10px;">${result.message}</h5>
+                    <p><strong>Similarity:</strong> ${result.max_similarity}%</p>
+                    
+                    <div style="margin-top: 15px; padding: 10px; background: rgba(255,255,255,0.3); border-radius: 3px;">
+                        <strong>✅ Ready to submit:</strong> You can proceed with your thesis submission.
+                    </div>
+                </div>
+            `;
+            
+            contentDiv.innerHTML = html;
+            resultsDiv.style.display = 'block';
+        }
+
+        // Prevent form submission if similarity not checked
+        document.getElementById('thesisForm').addEventListener('submit', function(e) {
+            if (!similarityChecked) {
+                e.preventDefault();
+                alert('Please wait for the automatic similarity check to complete before submitting.');
+                return false;
+            }
+            
+            // Show confirmation dialog
+            if (!confirm('Are you sure you want to submit your thesis?')) {
+                e.preventDefault();
+                return false;
+            }
+        });
+    </script>
 
 </body>
 </html>
